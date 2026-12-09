@@ -33,6 +33,10 @@
   }
   #hint span { font-size: 1.6em; display: block; text-align: center; }
   @keyframes pulse { 50% { transform: scale(1.08); } }
+  #version {
+    position: fixed; right: 10px; bottom: max(8px, env(safe-area-inset-bottom));
+    font: 12px/1 system-ui, sans-serif; color: #fff; opacity: .4; pointer-events: none;
+  }
   #sound {
     position: fixed; top: max(10px, env(safe-area-inset-top)); right: 12px;
     font-size: 22px; opacity: .35; pointer-events: none; color: #fff;
@@ -43,6 +47,7 @@
 <canvas id="c"></canvas>
 <div id="hint"><div><span>👆</span>Tap!</div></div>
 <div id="sound">🔊</div>
+<div id="version">v6</div>
 <script>
 (() => {
   const canvas = document.getElementById('c');
