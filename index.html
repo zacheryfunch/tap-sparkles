@@ -105,7 +105,7 @@
       <div class="seg" data-k="mode"><button data-v="basic">✨ Basic</button><button data-v="hard">🧩 More difficult</button><button data-v="music">🎸 Music</button></div>
       <div class="note">The game always opens in Basic.</div></div>
     <div class="row" id="songRow"><div class="lbl">Song</div>
-      <div class="seg" data-k="song"><button data-v="twinkle">⭐ Twinkle Twinkle</button><button data-v="jacques">🔔 Frère Jacques</button><button data-v="lune">🌙 Au clair de la lune</button></div></div>
+      <div class="seg" data-k="song" id="songSeg"></div></div>
     <div class="row"><div class="lbl">Sparkles</div>
       <div class="seg" data-k="sparkle"><button data-v="0.4">Few</button><button data-v="1">Normal</button><button data-v="1.6">Lots</button></div></div>
     <div class="row"><div class="lbl">Taps before a friend comes</div>
@@ -761,10 +761,17 @@
   // ---------- MUSIC MODE: Guitar Hero with the background lanes ----------
   const NOTE_FREQ = (() => { const m = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
     return n => 440 * Math.pow(2, (m[n[0]] + (+n[n.length - 1] - 4) * 12) / 12); })();
+  // Children's songs (all traditional, free to use). Notes: name + optional :beats
   const SONGS = {
-    twinkle: 'C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2 G4 G4 F4 F4 E4 E4 D4:2 G4 G4 F4 F4 E4 E4 D4:2 C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2',
-    jacques: 'C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4:2 E4 F4 G4:2 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 C4 G3 C4:2 C4 G3 C4:2',
-    lune: 'C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4 C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4 D4 D4 D4 D4 A3:2 A3:2 D4 C4 B3 A3 G3:4 C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4'
+    twinkle: { icon: '⭐', title: 'Twinkle Twinkle', notes: 'C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2 G4 G4 F4 F4 E4 E4 D4:2 G4 G4 F4 F4 E4 E4 D4:2 C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2' },
+    jacques: { icon: '🔔', title: 'Frère Jacques', notes: 'C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4:2 E4 F4 G4:2 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 C4 G3 C4:2 C4 G3 C4:2' },
+    lune: { icon: '🌙', title: 'Au clair de la lune', notes: 'C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4 C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4 D4 D4 D4 D4 A3:2 A3:2 D4 C4 B3 A3 G3:4 C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4' },
+    mary: { icon: '🐑', title: 'Mary Had a Little Lamb', notes: 'E4 D4 C4 D4 E4 E4 E4:2 D4 D4 D4:2 E4 G4 G4:2 E4 D4 C4 D4 E4 E4 E4 E4 D4 D4 E4 D4 C4:4' },
+    row: { icon: '🚣', title: 'Row, Row, Row Your Boat', notes: 'C4:1.5 C4:1.5 C4 D4:.5 E4:1.5 E4 D4:.5 E4 F4:.5 G4:3 C5:.5 C5:.5 C5:.5 G4:.5 G4:.5 G4:.5 E4:.5 E4:.5 E4:.5 C4:.5 C4:.5 C4:.5 G4 F4:.5 E4 D4:.5 C4:3' },
+    macdonald: { icon: '🐮', title: 'Old MacDonald', notes: 'C4 C4 C4 G3 A3 A3 G3:2 E4 E4 D4 D4 C4:3 G3 C4 C4 C4 G3 A3 A3 G3:2 E4 E4 D4 D4 C4:3' },
+    birthday: { icon: '🎂', title: 'Happy Birthday', notes: 'G3:.5 G3:.5 A3 G3 C4 B3:2 G3:.5 G3:.5 A3 G3 D4 C4:2 G3:.5 G3:.5 G4 E4 C4 B3 A3:2 F4:.5 F4:.5 E4 C4 D4 C4:2' },
+    jingle: { icon: '🎄', title: 'Jingle Bells', notes: 'E4 E4 E4:2 E4 E4 E4:2 E4 G4 C4 D4 E4:4 F4 F4 F4:1.5 F4:.5 F4 E4 E4 E4:.5 E4:.5 E4 D4 D4 E4 D4:2 G4:2 E4 E4 E4:2 E4 E4 E4:2 E4 G4 C4 D4 E4:4 F4 F4 F4:1.5 F4:.5 F4 E4 E4 E4:.5 E4:.5 G4 G4 F4 D4 C4:4' },
+    london: { icon: '🌉', title: 'London Bridge', notes: 'G4:1.5 A4:.5 G4 F4 E4 F4 G4:2 D4 E4 F4:2 E4 F4 G4:2 G4:1.5 A4:.5 G4 F4 E4 F4 G4:2 D4:2 G4:2 E4 C4:3' }
   };
   // Coloured keys like a children's piano: C red, D orange, E yellow, F green, G blue, A purple, B pink
   const NOTE_COLORS = { C: '#ef4444', D: '#f97316', E: '#facc15', F: '#22c55e', G: '#3b82f6', A: '#8b5cf6', B: '#ec4899' };
@@ -800,12 +807,12 @@
   const BEAT = 0.6, FALL = 2.6, WINDOW = 0.3;
   const music = { phase: 'ready', keys: [], notes: [], start: null, score: 0, combo: 0, best: 0, pops: [], flash: [0, 0, 0, 0], endAt: 0,
     didTutorial: false, tut: null, handX: 0, press: { lane: -1, at: 0 } };
-  const SONG_ICON = { twinkle: '⭐', jacques: '🔔', lune: '🌙' };
   const DEMO = [{ lane: 0 }, { lane: 2 }, { lane: 4 }];
-  const PRACTICE = [{ lane: 3 }, { lane: 1 }, { lane: 5 }];
+  const PRACTICE = [{ lane: 3 }, { lane: 1 }, { lane: 5 }];   // lanes are capped to the song's keys
   const FALL_PRACTICE = 1.6;
   function loadSong() {
-    const list = SONGS[settings.song].split(' ').map(tok => { const [n, d] = tok.split(':'); return { n, d: d ? +d : 1 }; });
+    if (!SONGS[settings.song]) settings.song = 'twinkle';
+    const list = SONGS[settings.song].notes.split(' ').map(tok => { const [n, d] = tok.split(':'); return { n, d: d ? +d : 1 }; });
     const uniq = [...new Set(list.map(x => x.n))].sort((a, b) => NOTE_FREQ(a) - NOTE_FREQ(b));
     let t = 0;
     music.keys = uniq;   // one piano key per note the song uses, low to high
@@ -831,11 +838,14 @@
   }
   function startDemo(now) {
     music.phase = 'demo'; music.handX = laneX(DEMO[0].lane);
-    music.tut = { notes: DEMO.map((d, i) => ({ ...d, t: now + FALL * 0.7 + i * 1.5, hit: false })), lastHit: 0 };
+    const K = music.keys.length;
+    music.tut = { notes: DEMO.map((d, i) => ({ lane: Math.min(d.lane, K - 1), t: now + FALL * 0.7 + i * 1.5, hit: false })), lastHit: 0 };
   }
   function startPractice(now) {
     music.phase = 'practice';
-    music.tut = { notes: PRACTICE.map(d => ({ ...d })), i: 0, spawnAt: now + 0.3, doneAt: 0 };
+    const K = music.keys.length;
+    const third = K > 5 ? 5 : K === 4 ? 2 : K - 1;   // three different keys, whatever the song's size
+    music.tut = { notes: PRACTICE.map((d, i) => ({ lane: i === 2 ? third : Math.min(d.lane, K - 1) })), i: 0, spawnAt: now + 0.3, doneAt: 0 };
   }
   function startSong(now) {
     music.didTutorial = true; music.phase = 'song';
@@ -844,9 +854,14 @@
   }
   function endButtons() {
     const others = Object.keys(SONGS).filter(k => k !== settings.song);
-    const items = [{ icon: '🔁', song: settings.song }, ...others.map(k => ({ icon: SONG_ICON[k], song: k }))];
-    const R = Math.min(W / 8, 54), gap = R * 2.6;
-    return items.map((it, i) => ({ ...it, r: R, x: W / 2 + (i - (items.length - 1) / 2) * gap, y: H * 0.56 }));
+    const out = [{ icon: '🔁', song: settings.song, r: Math.min(W / 9, 46), x: W / 2, y: H * 0.36, big: true }];
+    const per = 4, r = Math.min(W / 11, 34), gapX = W / per;
+    others.forEach((k, i) => {
+      const row = Math.floor(i / per), col = i % per, inRow = Math.min(per, others.length - row * per);
+      out.push({ icon: SONGS[k].icon, title: SONGS[k].title, song: k, r,
+        x: W / 2 + (col - (inRow - 1) / 2) * gapX, y: H * 0.47 + row * (r * 2 + 36) });
+    });
+    return out;
   }
 
   function musicTap(x, y) {
@@ -945,7 +960,8 @@
       const p = 1 + Math.sin(now * 4) * 0.08;
       ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.arc(W / 2, H * 0.42, 80 * p, 0, 7); ctx.fill();
       emoji('▶️', W / 2, H * 0.42, 90 * p);
-      emoji(SONG_ICON[settings.song], W / 2, H * 0.42 + 110, 44);
+      emoji(SONGS[settings.song].icon, W / 2, H * 0.42 + 112, 44);
+      songTitle(SONGS[settings.song].title, W / 2, H * 0.42 + 152, 20);
     } else if (ph === 'demo') {   // watch: notes play by themselves, the hand shows how
       let next = null;
       for (const n of T.notes) {
@@ -989,6 +1005,12 @@
       if (p.life <= 0) music.pops.splice(i, 1);
     }
   }
+  function songTitle(text, x, y, size, maxW = W - 24) {
+    ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    let fs = size; ctx.font = `600 ${fs}px system-ui, sans-serif`;
+    while (fs > 9 && ctx.measureText(text).width > maxW) { fs--; ctx.font = `600 ${fs}px system-ui, sans-serif`; }
+    ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 4; ctx.fillText(text, x, y); ctx.restore();
+  }
   function drawMusicHud() {
     const now = performance.now() / 1000;
     if (music.phase === 'song' || music.phase === 'end') {   // 🏆 score and 🔥 combo
@@ -1008,24 +1030,38 @@
       ctx.save(); ctx.globalAlpha = a * 0.55; ctx.fillStyle = '#0f0a28'; ctx.fillRect(0, 0, W, H); ctx.restore();
       const hits = music.notes.filter(n => n.hit).length, ratio = hits / music.notes.length;
       const stars = ratio >= 0.8 ? 3 : ratio >= 0.5 ? 2 : 1;
-      emoji('🎉', W / 2, H * 0.24, 80 + Math.sin(now * 3) * 6);
+      emoji('🎉', W / 2 - 70, H * 0.15, 54 + Math.sin(now * 3) * 4);
+      emoji(SONGS[settings.song].icon, W / 2 + 70, H * 0.15, 48);
       for (let i = 0; i < 3; i++) {
-        ctx.save(); emoji('🌟', W / 2 + (i - 1) * 64, H * 0.38, 52); ctx.restore();
-        if (i >= stars) { ctx.save(); ctx.globalAlpha = 0.75; ctx.fillStyle = '#0f0a28'; ctx.beginPath(); ctx.arc(W / 2 + (i - 1) * 64, H * 0.38, 30, 0, 7); ctx.fill(); ctx.restore(); }
+        ctx.save(); emoji('🌟', W / 2 + (i - 1) * 50, H * 0.23, 40); ctx.restore();
+        if (i >= stars) { ctx.save(); ctx.globalAlpha = 0.75; ctx.fillStyle = '#0f0a28'; ctx.beginPath(); ctx.arc(W / 2 + (i - 1) * 50, H * 0.23, 23, 0, 7); ctx.fill(); ctx.restore(); }
       }
+      songTitle(SONGS[settings.song].title, W / 2, H * 0.28, 18);
       if (now > music.endAt + 1) {
         endButtons().forEach((b, i) => {
-          const p = 1 + Math.sin(now * 3 + i) * 0.05;
-          ctx.fillStyle = i === 0 ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.18)';
+          const p = b.big ? 1 + Math.sin(now * 3) * 0.06 : 1;
+          ctx.fillStyle = b.big ? 'rgba(255,255,255,.3)' : 'rgba(255,255,255,.16)';
           ctx.beginPath(); ctx.arc(b.x, b.y, b.r * p, 0, 7); ctx.fill();
-          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.stroke();
+          ctx.lineWidth = b.big ? 3 : 2; ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.stroke();
           emoji(b.icon, b.x, b.y, b.r * 1.05 * p);
+          if (b.title) {   // long names go on two lines
+            ctx.font = '600 11px system-ui, sans-serif';
+            const maxW = W / 4 - 8, words = b.title.split(' ');
+            if (ctx.measureText(b.title).width <= maxW || words.length < 2) songTitle(b.title, b.x, b.y + b.r + 13, 11, maxW);
+            else {
+              let cut = 1, bestDiff = 1e9;
+              for (let c = 1; c < words.length; c++) {
+                const d = Math.abs(ctx.measureText(words.slice(0, c).join(' ')).width - ctx.measureText(words.slice(c).join(' ')).width);
+                if (d < bestDiff) { bestDiff = d; cut = c; }
+              }
+              songTitle(words.slice(0, cut).join(' '), b.x, b.y + b.r + 12, 11, maxW);
+              songTitle(words.slice(cut).join(' '), b.x, b.y + b.r + 25, 11, maxW);
+            }
+          }
         });
       }
     }
   }
-
-  loadSong();
 
   // ---------- BREAKS: suggest one, then take one ----------
   const rest = document.getElementById('rest');
@@ -1260,6 +1296,7 @@
     panel.querySelectorAll('.step').forEach(st => { st.querySelector('output').textContent = fmt(st.dataset.k, settings[st.dataset.k]); });
     document.getElementById('songRow').hidden = settings.mode !== 'music';
   }
+  document.getElementById('songSeg').innerHTML = Object.entries(SONGS).map(([k, v]) => `<button data-v="${k}">${v.icon} ${v.title}</button>`).join('');
   function openPanel() { panel.hidden = false; renderPanel(); }
   function setMode(m) {
     if (settings.mode === m) return;
@@ -1294,7 +1331,7 @@
   document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#panel .card')) e.preventDefault(); }, { passive: false });
 
   // ---------- Version + automatic updates ----------
-  const APP_VERSION = 'v11';   // also change version.txt to the same text when updating
+  const APP_VERSION = 'v12';   // also change version.txt to the same text when updating
   document.getElementById('version').textContent = APP_VERSION;
   const onGitHub = location.protocol === 'https:' && location.hostname.endsWith('github.io');
 
