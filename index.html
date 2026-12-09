@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <title>Tap Sparkles</title>
-<meta name="claude:search" content="A tap-anywhere toddler game. Every touch makes a burst of colorful stars, hearts, flowers and bubbles with a happy musical note. Sometimes a smiling star bounces across the screen and explodes into sparkles when touched. A baby touch game or sensory play app.">
+<meta name="claude:search" content="A tap-anywhere toddler game. Every touch makes a burst of colorful stars, hearts, flowers and bubbles with a happy musical note. Friends like a chicken, boat, motorcycle, police car and fire truck cross the screen and explode when touched. Has a harder drag-the-right-icon mode and a Guitar Hero style music mode with score and combo. A baby touch game or sensory play app.">
 
 <style>
   html, body {
@@ -41,6 +41,54 @@
     position: fixed; top: max(10px, env(safe-area-inset-top)); right: 12px;
     font-size: 22px; opacity: .35; pointer-events: none; color: #fff;
   }
+  /* Settings button: hold 1 second to open */
+  #gear {
+    position: fixed; top: max(8px, env(safe-area-inset-top)); left: 8px;
+    width: 48px; height: 48px; border: 0; border-radius: 50%; padding: 0;
+    background: conic-gradient(rgba(255,255,255,.85) calc(var(--p, 0) * 1turn), rgba(255,255,255,.12) 0);
+    display: grid; place-items: center; touch-action: none; cursor: pointer; z-index: 6;
+  }
+  #gear span {
+    width: 40px; height: 40px; border-radius: 50%; background: rgba(26,18,64,.75);
+    display: grid; place-items: center; font-size: 22px; opacity: .8; pointer-events: none;
+  }
+  #panel {
+    position: fixed; inset: 0; z-index: 10; background: rgba(15,10,40,.7);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    font: 16px/1.4 system-ui, -apple-system, sans-serif; color: #2b2350;
+  }
+  #panel[hidden] { display: none; }
+  #panel .card {
+    background: #fffaf0; border-radius: 22px; padding: 18px 18px 14px; width: min(460px, 100%);
+    max-height: calc(100% - 20px); overflow-y: auto; -webkit-overflow-scrolling: touch;
+    box-shadow: 0 20px 60px rgba(0,0,0,.4); touch-action: pan-y;
+  }
+  #panel h2 { margin: 0 0 10px; font-size: 22px; }
+  #panel .row { margin: 12px 0; }
+  #panel .lbl { font-weight: 600; margin-bottom: 6px; font-size: 15px; }
+  #panel .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  #panel button {
+    font: inherit; border: 2px solid #ddd3f5; background: #fff; color: #2b2350;
+    border-radius: 12px; padding: 9px 12px; min-height: 44px; cursor: pointer;
+  }
+  #panel .seg button { flex: 1 1 auto; }
+  #panel .seg button.on { background: #6d4aff; border-color: #6d4aff; color: #fff; }
+  #panel .step { display: flex; align-items: center; gap: 10px; }
+  #panel .step button { width: 48px; font-size: 22px; padding: 0; }
+  #panel .step output { min-width: 80px; text-align: center; font-weight: 700; font-size: 18px; }
+  #panel #done { width: 100%; margin-top: 8px; background: #6d4aff; border-color: #6d4aff; color: #fff; font-weight: 700; }
+  #panel .note { font-size: 13px; color: #6b6490; margin-top: 4px; }
+  /* Break screens */
+  #rest {
+    position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 35%, #2c3e7a, #0f1530 70%); color: #fff; text-align: center;
+    font: 700 clamp(24px, 6vw, 44px)/1.25 "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif; padding: 24px;
+  }
+  #rest[hidden] { display: none; }
+  #rest .moon { font-size: 2.6em; animation: rock 3s ease-in-out infinite; }
+  #rest .small { font-size: .5em; font-weight: 600; opacity: .85; margin-top: 10px; }
+  #rest .time { font-size: 1.4em; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  @keyframes rock { 50% { transform: rotate(-10deg) translateY(-6px); } }
 </style>
 </head>
 <body>
@@ -48,12 +96,40 @@
 <div id="hint"><div><span>👆</span>Tap!</div></div>
 <div id="sound">🔊</div>
 <div id="version"></div>
+<button id="gear" aria-label="Settings: hold for 1 second"><span>⚙️</span></button>
+<div id="rest" hidden><div class="moon">🌙</div><div id="restText"></div><div class="time" id="restTime"></div><div class="small" id="restSmall"></div></div>
+<div id="panel" hidden>
+  <div class="card">
+    <h2>⚙️ Settings</h2>
+    <div class="row"><div class="lbl">Game</div>
+      <div class="seg" data-k="mode"><button data-v="basic">✨ Basic</button><button data-v="hard">🧩 More difficult</button><button data-v="music">🎸 Music</button></div>
+      <div class="note">The game always opens in Basic.</div></div>
+    <div class="row" id="songRow"><div class="lbl">Song</div>
+      <div class="seg" data-k="song"><button data-v="twinkle">⭐ Twinkle Twinkle</button><button data-v="jacques">🔔 Frère Jacques</button><button data-v="lune">🌙 Au clair de la lune</button></div></div>
+    <div class="row"><div class="lbl">Sparkles</div>
+      <div class="seg" data-k="sparkle"><button data-v="0.4">Few</button><button data-v="1">Normal</button><button data-v="1.6">Lots</button></div></div>
+    <div class="row"><div class="lbl">Taps before a friend comes</div>
+      <div class="step" data-k="tapsPerFriend"><button data-d="-1">−</button><output></output><button data-d="1">+</button></div></div>
+    <div class="row"><div class="lbl">A friend comes on its own after</div>
+      <div class="step" data-k="autoSecs"><button data-d="-1">−</button><output></output><button data-d="1">+</button></div></div>
+    <div class="row"><div class="lbl">Suggest a break after</div>
+      <div class="step" data-k="suggestMin"><button data-d="-1">−</button><output></output><button data-d="1">+</button></div></div>
+    <div class="row"><div class="lbl">Take a break after</div>
+      <div class="step" data-k="breakAfterMin"><button data-d="-1">−</button><output></output><button data-d="1">+</button></div></div>
+    <div class="row"><div class="lbl">Break lasts</div>
+      <div class="step" data-k="breakLenMin"><button data-d="-1">−</button><output></output><button data-d="1">+</button></div></div>
+    <div class="row"><div class="lbl">Sound</div>
+      <div class="seg" data-k="sound"><button data-v="on">🔊 On</button><button data-v="off">🔇 Off</button></div></div>
+    <button id="done">Done</button>
+  </div>
+</div>
 <script>
 (() => {
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d');
   const hint = document.getElementById('hint');
   const soundIcon = document.getElementById('sound');
+  const panel = document.getElementById('panel');
   let W, H, DPR;
 
   function resize() {
@@ -64,6 +140,24 @@
   }
   window.addEventListener('resize', resize);
   resize();
+
+  // ---------- Settings (saved on this phone; the game mode always starts on Basic) ----------
+  const CHOICES = {
+    tapsPerFriend: [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30],
+    autoSecs: [0, 3, 5, 9, 15, 20, 30, 45, 60],
+    suggestMin: [0, 2, 3, 5, 10, 15, 20, 30],
+    breakAfterMin: [0, 5, 10, 15, 20, 30, 45, 60],
+    breakLenMin: [1, 2, 3, 5, 10]
+  };
+  const settings = { mode: 'basic', song: 'twinkle', sparkle: 1, tapsPerFriend: 5, autoSecs: 9, suggestMin: 5, breakAfterMin: 10, breakLenMin: 1 };
+  try {
+    const saved = JSON.parse(localStorage.getItem('tapSparklesSettings') || '{}');
+    for (const k in saved) if (k !== 'mode' && k in settings) settings[k] = saved[k];
+  } catch (e) {}
+  function saveSettings() {
+    const { mode, ...rest } = settings;
+    try { localStorage.setItem('tapSparklesSettings', JSON.stringify(rest)); } catch (e) {}
+  }
 
   // ---------- Sound (gentle, happy notes) ----------
   let audio = null, soundOn = true;
@@ -218,7 +312,9 @@
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = a => a[Math.floor(Math.random() * a.length)];
 
+  const amt = n => Math.max(1, Math.round(n * settings.sparkle));
   function burst(x, y, count, sizeMul = 1) {
+    count = amt(count);
     const color = pick(colors);
     const shape = pick(shapes);
     blooms.push({ x, y, r: 0, max: rand(60, 110) * sizeMul, color, shape, life: 1, rot: rand(0, Math.PI) });
@@ -234,6 +330,7 @@
   }
 
   function trail(x, y) {
+    if (Math.random() > settings.sparkle) return;
     for (let i = 0; i < 1; i++) {
       particles.push({
         x: x + rand(-6, 6), y: y + rand(-6, 6), vx: rand(-1.5, 1.5), vy: rand(-2, 0.5),
@@ -263,16 +360,38 @@
     const K = KINDS[kind], s = Math.min(W, H) * 0.14;
     const fromLeft = Math.random() < 0.5;
     const dir = fromLeft ? 1 : -1;
+    let y = K.row();
+    if (settings.mode === 'hard') y = Math.min(y, trayTop() - K.hh * s - 40);
     friends.push({
       kind, dir, size: s, t: 0, color: pick(colors),
-      x: fromLeft ? -K.hw * s - 30 : W + K.hw * s + 30, y: K.row(), cy: 0,
-      vx: dir * rand(K.speed[0], K.speed[1]), hw: K.hw * s, hh: K.hh * s
+      x: fromLeft ? -K.hw * s - 30 : W + K.hw * s + 30, y, cy: 0,
+      vx: dir * rand(K.speed[0], K.speed[1]), hw: K.hw * s, hh: K.hh * s,
+      stopX: settings.mode === 'hard' && kind !== 'star' ? W * rand(0.35, 0.65) : null, pause: 0, want: 0, nope: 0
     });
     friendSound(kind);
   }
 
   // Touching a friend makes it EXPLODE into a giant shower of sparkles
+  function friendAt(x, y, extra = 1) {
+    for (let i = friends.length - 1; i >= 0; i--) {
+      const f = friends[i];
+      if (f.rt === undefined && Math.abs(x - f.x) < f.hw * extra && Math.abs(y - f.cy) < f.hh * extra) return f;
+    }
+    return null;
+  }
+  function startShow(f) {
+    f.rt = 0; f.pause = 0;
+    friendSound(f.kind);
+    if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
+  }
   function hitFriend(x, y) {
+    if (settings.mode === 'hard') {
+      const f = friendAt(x, y);
+      if (!f) return false;
+      if (f.kind === 'star') startShow(f);
+      else { f.want = 50; playTone(392, 0.12, 'sine'); playTone(523, 0.15, 'sine', 0.12); }   // "I want my thing!"
+      return true;
+    }
     for (let i = friends.length - 1; i >= 0; i--) {
       const f = friends[i];
       if (f.rt === undefined && Math.abs(x - f.x) < f.hw && Math.abs(y - f.cy) < f.hh) {
@@ -284,23 +403,45 @@
     }
     return false;
   }
-  function explode(x, y, color, size) {
-    // big flash ring
-    blooms.push({ x, y, r: 0, max: size * 3, color: '#fff7c2', shape: 'circle', life: 1, rot: 0 });
-    blooms.push({ x, y, r: 0, max: size * 2.2, color, shape: 'star', life: 1, rot: 0 });
-    // lots of flying stars and shapes
-    for (let i = 0; i < 60; i++) {
-      const a = rand(0, Math.PI * 2), s = rand(4, 16);
-      particles.push({
-        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 3,
-        size: rand(10, 26), color: Math.random() < 0.4 ? color : pick(colors),
-        shape: Math.random() < 0.6 ? 'star' : pick(shapes),
-        rot: rand(0, 6), vr: rand(-0.2, 0.2), life: 1, decay: rand(0.012, 0.02)
-      });
-    }
-    // a few mini smiling stars fly out too
-    for (let i = 0; i < 2; i++) {
-      setTimeout(() => burst(x + rand(-size, size), y + rand(-size, size), 8, 1.1), 120 * (i + 1));
+  function P(o) {   // add one particle with defaults
+    particles.push(Object.assign({ rot: rand(0, 6), vr: rand(-0.2, 0.2), life: 1, decay: rand(0.012, 0.02), shape: 'circle' }, o));
+  }
+  // Every friend explodes in its own way
+  function explode(x, y, color, size, kind) {
+    const n = amt(1);   // sparkle amount setting
+    const flash = { star: '#fff7c2', chicken: '#ffffff', boat: '#bae6fd', moto: '#e5e7eb', police: '#93c5fd', fire: '#fdba74' }[kind] || '#fff7c2';
+    blooms.push({ x, y, r: 0, max: size * 3, color: flash, shape: 'circle', life: 1, rot: 0 });
+    if (kind === 'chicken') {              // feathers float down + eggs pop out
+      for (let i = 0; i < 30 * n; i++) P({ x, y, vx: rand(-6, 6), vy: rand(-9, -2), g: 0.05, sway: rand(0.5, 1.5), shape: 'feather',
+        size: rand(8, 16), color: pick(['#ffffff', '#f3ede2', '#fff7e6']), vr: rand(-0.08, 0.08), decay: rand(0.006, 0.01) });
+      for (let i = 0; i < 6; i++) P({ x, y, vx: rand(-7, 7), vy: rand(-12, -6), g: 0.3, shape: 'egg', size: rand(12, 18), color: '#fff7e6', decay: 0.01 });
+      tone && soundOn && audio && audio.state === 'running' && tone('square', 900, 520, 0, 0.3, 0.07, 2200);
+    } else if (kind === 'boat') {          // water fountain + bubbles
+      blooms.push({ x, y, r: 0, max: size * 2, color: '#38bdf8', shape: 'circle', life: 0.8, rot: 0 });
+      for (let i = 0; i < 50 * n; i++) P({ x: x + rand(-10, 10), y, vx: rand(-3.5, 3.5), vy: rand(-15, -7), g: 0.32, shape: 'drop',
+        size: rand(6, 12), color: pick(['#38bdf8', '#7dd3fc', '#0ea5e9', '#e0f2fe']), rot: 0, vr: 0, decay: 0.012 });
+      for (let i = 0; i < 15 * n; i++) P({ x: x + rand(-size, size), y: y + rand(0, size * 0.5), vx: rand(-0.5, 0.5), vy: rand(-3, -1), g: -0.03,
+        sway: 0.6, size: rand(6, 14), color: 'rgba(224,242,254,.8)', decay: 0.01 });
+    } else if (kind === 'moto') {          // smoke ring + wheels roll away + sparks
+      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; P({ x, y, vx: Math.cos(a) * 5, vy: Math.sin(a) * 5, g: 0, grow: 0.3,
+        size: 12, color: 'rgba(212,214,226,.8)', decay: 0.015 }); }
+      P({ x, y, vx: -6, vy: -7, g: 0.3, shape: 'wheel', size: size * 0.33, vr: -0.3, decay: 0.008 });
+      P({ x, y, vx: 6, vy: -7, g: 0.3, shape: 'wheel', size: size * 0.33, vr: 0.3, decay: 0.008 });
+      for (let i = 0; i < 30 * n; i++) { const a = rand(0, 6.3), sp = rand(4, 12);
+        P({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, shape: 'star', size: rand(6, 12), color: pick(['#facc15', '#fb923c', '#fde68a']) }); }
+    } else if (kind === 'police') {        // flashing red and blue stars
+      for (let i = 0; i < 60 * n; i++) { const a = rand(0, 6.3), sp = rand(4, 15);
+        P({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2, shape: 'star', size: rand(10, 22), color: i % 2 ? '#ef4444' : '#3b82f6', flash: true }); }
+    } else if (kind === 'fire') {          // flames shoot up + water splash
+      for (let i = 0; i < 50 * n; i++) P({ x: x + rand(-size, size), y: y + rand(-10, 20), vx: rand(-2.5, 2.5), vy: rand(-6, -2), g: -0.12,
+        shape: 'drop', rot: 0, vr: 0, size: rand(8, 18), color: pick(['#ef4444', '#f97316', '#facc15', '#fb923c']), decay: rand(0.018, 0.03) });
+      for (let i = 0; i < 20 * n; i++) P({ x, y, vx: rand(-8, 8), vy: rand(-10, -4), g: 0.3, shape: 'drop', rot: 0, vr: 0,
+        size: rand(5, 9), color: '#7dd3fc', decay: 0.015 });
+    } else {                               // star: a rainbow of stars
+      blooms.push({ x, y, r: 0, max: size * 2.2, color, shape: 'star', life: 1, rot: 0 });
+      for (let i = 0; i < 60 * n; i++) { const a = i / (60 * n) * Math.PI * 2 * 3, sp = rand(4, 16);
+        P({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 3, shape: 'star', size: rand(10, 24), color: `hsl(${(i * 37) % 360},90%,65%)` }); }
+      for (let i = 0; i < 2; i++) setTimeout(() => burst(x + rand(-size, size), y + rand(-size, size), 8, 1.1), 120 * (i + 1));
     }
     playBoom();
     if (navigator.vibrate) { try { navigator.vibrate([30, 40, 60]); } catch (e) {} }
@@ -327,6 +468,15 @@
         ctx.moveTo(Math.cos(a) * s * 0.55 + s * 0.42, Math.sin(a) * s * 0.55);
         ctx.arc(Math.cos(a) * s * 0.55, Math.sin(a) * s * 0.55, s * 0.42, 0, Math.PI * 2);
       }
+    } else if (shape === 'egg') {
+      ctx.ellipse(0, 0, s * 0.6, s * 0.8, 0, 0, Math.PI * 2);
+    } else if (shape === 'feather') {
+      ctx.ellipse(0, 0, s * 0.3, s * 0.9, 0, 0, Math.PI * 2);
+    } else if (shape === 'drop') {
+      ctx.moveTo(0, -s);
+      ctx.bezierCurveTo(s * 0.7, -s * 0.1, s * 0.6, s * 0.6, 0, s * 0.6);
+      ctx.bezierCurveTo(-s * 0.6, s * 0.6, -s * 0.7, -s * 0.1, 0, -s);
+      ctx.closePath();
     } else {
       ctx.arc(0, 0, s * 0.8, 0, Math.PI * 2);
     }
@@ -335,6 +485,7 @@
     ctx.save();
     ctx.translate(x, y); ctx.rotate(rot);
     ctx.globalAlpha = Math.max(0, alpha);
+    if (shape === 'wheel') { wheel(0, 0, s, 0); ctx.restore(); return; }
     ctx.fillStyle = color;
     pathShape(shape, s);
     ctx.fill();
@@ -528,7 +679,7 @@
     else bob = Math.abs(Math.sin(f.t * 0.4)) * s * 0.03;
     f.cy = f.y - bob;
     ctx.save();
-    ctx.translate(f.x, f.cy);
+    ctx.translate(f.x + (f.nope > 0 ? Math.sin(f.nope * 1.2) * 10 : 0), f.cy);
     ctx.shadowColor = 'rgba(0,0,0,.22)'; ctx.shadowBlur = 16;
     if (f.dir < 0) ctx.scale(-1, 1);
     if (rp >= 0) {
@@ -540,6 +691,250 @@
     DRAW[f.kind](f, s);
     ctx.restore();
   }
+
+  function playTone(freq, dur, type = 'triangle', start = 0, vol = 0.12) {
+    if (!soundOn || !audio || audio.state !== 'running') return;
+    tone(type, freq, freq, start, dur, vol);
+  }
+
+  // ---------- MORE DIFFICULT: drag the right icon onto each friend ----------
+  const TRAY = [
+    { kind: 'chicken', icon: '🥚' }, { kind: 'boat', icon: '🌊' }, { kind: 'moto', icon: '⛑️' },
+    { kind: 'police', icon: '🛞' }, { kind: 'fire', icon: '🔥' }
+  ];
+  const ICON = Object.fromEntries(TRAY.map(t => [t.kind, t.icon]));
+  const drags = new Map();   // finger -> { item, x, y }
+  const traySize = () => Math.min(64, W / 6.5);
+  const trayTop = () => H - traySize() * 1.6 - 14;
+  function trayPos(i) {
+    const S = traySize(), gap = S * 1.25;
+    return { x: W / 2 + (i - 2) * gap, y: H - S * 0.8 - 14 };
+  }
+  function trayItemAt(x, y) {
+    if (settings.mode !== 'hard') return null;
+    const S = traySize();
+    for (let i = 0; i < TRAY.length; i++) { const p = trayPos(i); if (Math.hypot(x - p.x, y - p.y) < S * 0.6) return TRAY[i]; }
+    return null;
+  }
+  function emoji(ch, x, y, size) {
+    ctx.font = `${size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.globalAlpha = 1; ctx.fillText(ch, x, y);
+  }
+  function drawTray() {
+    const S = traySize(), t = performance.now() / 1000;
+    const wanted = new Set(friends.filter(f => f.rt === undefined && f.kind !== 'star').map(f => f.kind));
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,.13)';
+    rr(W / 2 - S * 3.4, H - S * 1.6 - 14, S * 6.8, S * 1.6, S * 0.5); ctx.fill();
+    TRAY.forEach((it, i) => {
+      const p = trayPos(i);
+      const w = wanted.has(it.kind) ? 1 + Math.sin(t * 6) * 0.12 : 1;     // the needed icon wiggles
+      if (wanted.has(it.kind)) { ctx.fillStyle = 'rgba(255,240,150,.25)'; ctx.beginPath(); ctx.arc(p.x, p.y, S * 0.58, 0, 7); ctx.fill(); }
+      emoji(it.icon, p.x, p.y + (wanted.has(it.kind) ? Math.sin(t * 6) * 3 : 0), S * 0.7 * w);
+    });
+    drags.forEach(d => emoji(d.item.icon, d.x, d.y - 10, S * 1.0));   // icon following the finger
+    ctx.restore();
+  }
+  function drawWish(f) {   // thought bubble above a waiting friend showing what it needs
+    const S = traySize(), x = f.x, y = f.cy - f.hh - S * 0.75;
+    const pulse = f.want > 0 ? 1 + Math.sin(f.want * 0.5) * 0.15 : 1;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.beginPath(); ctx.arc(x, y, S * 0.55 * pulse, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(x - S * 0.25, y + S * 0.62, S * 0.13, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(x - S * 0.38, y + S * 0.85, S * 0.07, 0, 7); ctx.fill();
+    emoji(ICON[f.kind], x, y + 2, S * 0.6 * pulse);
+    ctx.restore();
+  }
+  function dropIcon(d) {
+    const f = friendAt(d.x, d.y, 1.25);
+    if (!f) return;
+    if (f.kind === d.item.kind) {
+      startShow(f);
+      [523, 659, 784].forEach((fr, k) => playTone(fr, 0.2, 'sine', k * 0.08));   // "yes!"
+    } else if (f.kind !== 'star') {
+      f.nope = 30; playTone(330, 0.15, 'triangle'); playTone(262, 0.25, 'triangle', 0.15);   // "uh-uh"
+    }
+  }
+
+  // ---------- MUSIC MODE: Guitar Hero with the background lanes ----------
+  const NOTE_FREQ = (() => { const m = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
+    return n => 440 * Math.pow(2, (m[n[0]] + (+n[n.length - 1] - 4) * 12) / 12); })();
+  const SONGS = {
+    twinkle: 'C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2 G4 G4 F4 F4 E4 E4 D4:2 G4 G4 F4 F4 E4 E4 D4:2 C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2',
+    jacques: 'C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4:2 E4 F4 G4:2 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 C4 G3 C4:2 C4 G3 C4:2',
+    lune: 'C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4 C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4 D4 D4 D4 D4 A3:2 A3:2 D4 C4 B3 A3 G3:4 C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4'
+  };
+  const LANE_COLORS = ['#ff4d6d', '#ffb703', '#4ade80', '#38bdf8'];
+  const BEAT = 0.6, FALL = 2.6, WINDOW = 0.3;
+  const music = { notes: [], start: null, score: 0, combo: 0, best: 0, ended: false, pops: [], flash: [0, 0, 0, 0], endAt: 0 };
+  function loadSong() {
+    const list = SONGS[settings.song].split(' ').map(tok => { const [n, d] = tok.split(':'); return { n, d: d ? +d : 1 }; });
+    const uniq = [...new Set(list.map(x => x.n))].sort((a, b) => NOTE_FREQ(a) - NOTE_FREQ(b));
+    let t = 0;
+    music.notes = list.map(x => { const o = { t, freq: NOTE_FREQ(x.n), lane: Math.floor(uniq.indexOf(x.n) * 4 / uniq.length), hit: false, missed: false }; t += x.d * BEAT; return o; });
+    Object.assign(music, { start: null, score: 0, combo: 0, ended: false, pops: [] });
+  }
+  const hitY = () => H * 0.8;
+  const laneW = () => W / 4;
+  function musicPop(text, x, y, color) { music.pops.push({ text, x: Math.max(70, Math.min(W - 70, x)), y, color, life: 1 }); }
+  function musicTap(x, y) {
+    const now = performance.now() / 1000;
+    if (music.start === null) { music.start = now + FALL + 0.4; return; }
+    if (music.ended) { if (now > music.endAt + 1) loadSong(); return; }
+    const lane = Math.max(0, Math.min(3, Math.floor(x / laneW())));
+    music.flash[lane] = 1;
+    let best = null;
+    for (const n of music.notes) {
+      if (n.hit || n.missed || n.lane !== lane) continue;
+      const dt = Math.abs(music.start + n.t - now);
+      if (dt < WINDOW && (!best || dt < best.dt)) best = { n, dt };
+    }
+    const lx = (lane + 0.5) * laneW();
+    if (best) {
+      best.n.hit = true;
+      music.combo++; music.best = Math.max(music.best, music.combo);
+      const mult = 1 + Math.min(3, Math.floor(music.combo / 5));
+      music.score += 10 * mult;
+      playTone(best.n.freq * 2, 0.35, 'triangle', 0, 0.16); playTone(best.n.freq * 4, 0.2, 'sine', 0, 0.04);
+      burst(lx, hitY(), 8, 0.9);
+      musicPop(best.dt < 0.1 ? 'Perfect!' : 'Good!', lx, hitY() - 60, LANE_COLORS[lane]);
+      if (music.combo % 10 === 0) {   // combo celebration
+        musicPop('Combo ' + music.combo + '!', W / 2, H * 0.4, '#fff');
+        for (let k = 0; k < 4; k++) setTimeout(() => burst(rand(W * 0.2, W * 0.8), rand(H * 0.2, H * 0.5), 14, 1.3), k * 120);
+        [523, 659, 784, 1047].forEach((fr, k) => playTone(fr, 0.25, 'sine', k * 0.09, 0.1));
+      }
+    } else {
+      burst(x, y, 3, 0.7);
+    }
+  }
+  function drawMusic() {
+    const now = performance.now() / 1000, L = laneW(), HY = hitY();
+    // the 4 coloured lanes of the background
+    for (let l = 0; l < 4; l++) {
+      ctx.fillStyle = LANE_COLORS[l]; ctx.globalAlpha = 0.1 + music.flash[l] * 0.25;
+      ctx.fillRect(l * L, 0, L, H);
+      music.flash[l] *= 0.88;
+      ctx.globalAlpha = 0.9; ctx.strokeStyle = LANE_COLORS[l]; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc((l + 0.5) * L, HY, Math.min(L * 0.32, 44), 0, 7); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(0, HY - 1, W, 2);
+    // falling notes
+    const R = Math.min(L * 0.28, 38);
+    for (const n of music.notes) {
+      if (music.start === null || n.hit) continue;
+      const until = music.start + n.t - now;
+      if (!n.missed && until < -WINDOW) { n.missed = true; music.combo = 0; musicPop('Oops', (n.lane + 0.5) * L, HY - 40, '#cbd5e1'); }
+      if (until > FALL || until < -0.6) continue;
+      const y = HY - (until / FALL) * (HY + 40);
+      ctx.globalAlpha = n.missed ? 0.3 : 1;
+      drawShape('star', (n.lane + 0.5) * L, y, R, 0, LANE_COLORS[n.lane], n.missed ? 0.3 : 1);
+      circle((n.lane + 0.5) * L, y, R * 0.28, '#fff');
+    }
+    ctx.globalAlpha = 1;
+    // pop-up words
+    for (let i = music.pops.length - 1; i >= 0; i--) {
+      const p = music.pops[i]; p.life -= 0.02; p.y -= 0.8;
+      ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color;
+      ctx.font = 'bold 26px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(p.text, p.x, p.y);
+      if (p.life <= 0) music.pops.splice(i, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawMusicHud() {
+    const now = performance.now() / 1000;
+    ctx.fillStyle = 'rgba(15,10,40,.45)'; rr(W / 2 - 110, 10, 220, music.combo >= 2 ? 72 : 44, 18); ctx.fill();
+    // score + combo
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.font = 'bold 26px system-ui, sans-serif';
+    const topY = 18;
+    ctx.fillText('Score ' + music.score, W / 2, topY);
+    if (music.combo >= 2) {
+      const mult = 1 + Math.min(3, Math.floor(music.combo / 5));
+      ctx.font = 'bold 20px system-ui, sans-serif'; ctx.fillStyle = '#ffe14d';
+      ctx.fillText('Combo ' + music.combo + (mult > 1 ? '  ×' + mult : ''), W / 2, topY + 34);
+    }
+    // start / end messages
+    ctx.font = 'bold 32px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle';
+    if (music.start === null) {
+      ctx.fillText('🎸 Tap to start', W / 2, H * 0.42);
+      ctx.font = '20px system-ui, sans-serif';
+      ctx.fillText({ twinkle: 'Twinkle Twinkle', jacques: 'Frère Jacques', lune: 'Au clair de la lune' }[settings.song], W / 2, H * 0.42 + 40);
+      ctx.fillText('Tap the lane when the star reaches the circle', W / 2, H * 0.42 + 72);
+    } else {
+      const last = music.notes[music.notes.length - 1];
+      if (!music.ended && now > music.start + last.t + 1.2) {
+        music.ended = true; music.endAt = now;
+        for (let k = 0; k < 6; k++) setTimeout(() => burst(rand(W * 0.15, W * 0.85), rand(H * 0.15, H * 0.55), 14, 1.3), k * 150);
+        [523, 659, 784, 1047, 1319].forEach((fr, k) => playTone(fr, 0.3, 'sine', k * 0.1, 0.1));
+      }
+      if (music.ended) {
+        const hits = music.notes.filter(n => n.hit).length;
+        ctx.fillText('Bravo! 🎉', W / 2, H * 0.36);
+        ctx.font = 'bold 24px system-ui, sans-serif';
+        ctx.fillText('Score ' + music.score + ' · ' + hits + '/' + music.notes.length + ' notes', W / 2, H * 0.36 + 44);
+        ctx.fillText('Best combo ' + music.best, W / 2, H * 0.36 + 80);
+        ctx.font = '20px system-ui, sans-serif';
+        if (now > music.endAt + 1) ctx.fillText('Tap to play again', W / 2, H * 0.36 + 120);
+      }
+    }
+  }
+
+  // ---------- BREAKS: suggest one, then take one ----------
+  const rest = document.getElementById('rest');
+  const restText = document.getElementById('restText'), restTime = document.getElementById('restTime'), restSmall = document.getElementById('restSmall');
+  const play = { ms: 0, suggested: false, breakUntil: 0, last: performance.now() };
+  try {
+    const sv = JSON.parse(localStorage.getItem('tapSparklesPlay') || '{}');
+    const away = Date.now() - (sv.savedAt || 0);
+    if (sv.breakUntil && sv.breakUntil > Date.now()) play.breakUntil = sv.breakUntil;          // still in a break
+    else if (away < settings.breakLenMin * 60000) { play.ms = sv.ms || 0; play.suggested = !!sv.suggested; }   // short pause: keep counting
+  } catch (e) {}
+  function savePlay() {
+    try { localStorage.setItem('tapSparklesPlay', JSON.stringify({ ms: play.ms, suggested: play.suggested, breakUntil: play.breakUntil, savedAt: Date.now() })); } catch (e) {}
+  }
+  let restMode = '';   // '', 'suggest' or 'break'
+  function showRest(mode) {
+    restMode = mode; rest.hidden = !mode;
+    if (mode === 'suggest') {
+      restText.textContent = 'Time for a little break?';
+      restTime.textContent = ''; restSmall.textContent = 'Tap to keep playing';
+      [659, 523, 392].forEach((f, k) => playTone(f, 0.4, 'sine', k * 0.25, 0.08));
+    } else if (mode === 'break') {
+      restText.textContent = 'Break time 💤'; restSmall.textContent = 'Rest your eyes. Back soon!';
+      [523, 392, 330, 262].forEach((f, k) => playTone(f, 0.5, 'sine', k * 0.3, 0.08));
+    }
+  }
+  rest.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (restMode === 'suggest') showRest('');
+  });
+  function tickBreaks() {
+    const t = performance.now(), dt = Math.min(1000, t - play.last); play.last = t;
+    if (play.breakUntil) {
+      const left = play.breakUntil - Date.now();
+      if (left <= 0 || !settings.breakAfterMin) {
+        play.breakUntil = 0; play.ms = 0; play.suggested = false; showRest(''); savePlay();
+        [262, 330, 392, 523].forEach((f, k) => playTone(f, 0.3, 'sine', k * 0.12, 0.1));   // "let's play!"
+      } else {
+        if (restMode !== 'break') showRest('break');
+        const sec = Math.ceil(left / 1000);
+        restTime.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+      }
+      return;
+    }
+    if (document.hidden || panel.hidden === false) return;
+    play.ms += dt;
+    const min = play.ms / 60000;
+    if (settings.breakAfterMin && min >= settings.breakAfterMin) {
+      play.breakUntil = Date.now() + settings.breakLenMin * 60000; savePlay(); return;
+    }
+    if (settings.suggestMin && !play.suggested && min >= settings.suggestMin) { play.suggested = true; showRest('suggest'); }
+  }
+  setInterval(savePlay, 5000);
+  document.addEventListener('visibilitychange', savePlay);
 
   // ---------- Background: slowly changing soft colors + twinkles ----------
   let hue = 250;
@@ -560,6 +955,10 @@
     });
     ctx.globalAlpha = 1;
 
+    tickBreaks();
+    const isMusic = settings.mode === 'music', isHard = settings.mode === 'hard';
+    if (isMusic) drawMusic();
+
     for (let i = blooms.length - 1; i >= 0; i--) {
       const b = blooms[i];
       b.r += (b.max - b.r) * 0.18; b.life -= 0.022; b.rot += 0.02;
@@ -568,33 +967,46 @@
     }
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
-      p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.vx *= 0.985;
+      p.x += p.vx; p.y += p.vy; p.vy += (p.g === undefined ? 0.12 : p.g); p.vx *= 0.985;
+      if (p.sway) p.x += Math.sin(p.life * 25) * p.sway;
+      if (p.grow) p.size += p.grow;
       p.rot += p.vr; p.life -= p.decay;
-      drawShape(p.shape, p.x, p.y, p.size, p.rot, p.color, p.life);
-      if (p.life <= 0 || p.y > H + 50) particles.splice(i, 1);
+      const pc = p.flash && Math.floor(p.life * 30) % 2 ? (p.color === '#ef4444' ? '#3b82f6' : '#ef4444') : p.color;
+      drawShape(p.shape, p.x, p.y, p.size, p.rot, pc, p.life);
+      if (p.life <= 0 || p.y > H + 50 || p.y < -80) particles.splice(i, 1);
     }
     for (let i = friends.length - 1; i >= 0; i--) {
       const f = friends[i];
       if (f.rt !== undefined) {
         f.rt++; f.t += 3;
         reactEffects(f);
-        if (f.rt > REACT_FRAMES) { friends.splice(i, 1); explode(f.x, f.cy, f.color, f.size); continue; }
-      } else { f.x += f.vx; f.t++; }
+        if (f.rt > REACT_FRAMES) { friends.splice(i, 1); explode(f.x, f.cy, f.color, f.size, f.kind); continue; }
+      } else if (f.pause > 0) {   // waiting in the middle for its icon (More difficult)
+        f.pause--; f.t++;
+      } else {
+        f.x += f.vx; f.t++;
+        if (f.stopX !== null && !f.waited && (f.dir > 0 ? f.x >= f.stopX : f.x <= f.stopX)) { f.waited = true; f.pause = 60 * 20; }
+      }
+      if (f.want > 0) f.want--;
+      if (f.nope > 0) f.nope--;
       if (f.kind === 'star' && f.t % 6 === 0) trail(f.x, f.cy);
       if (f.kind === 'moto' && f.t % 5 === 0) particles.push({
         x: f.x - f.dir * f.size * 0.9, y: f.cy + f.size * 0.2, vx: -f.dir * rand(0.5, 1.5), vy: rand(-0.8, -0.2),
         size: rand(6, 11), color: '#d4d6e2', shape: 'circle', rot: 0, vr: 0, life: 0.7, decay: 0.02
       });
       drawFriend(f);
+      if (isHard && f.kind !== 'star' && f.rt === undefined) drawWish(f);
       if (f.x < -f.hw - 60 || f.x > W + f.hw + 60) friends.splice(i, 1);
     }
     // A friend also wanders in on its own now and then
-    if (hintGone && friends.length === 0 && performance.now() - lastFriendAt > 9000) addFriend();
+    if (!isMusic && settings.autoSecs && hintGone && friends.length === 0 && performance.now() - lastFriendAt > settings.autoSecs * 1000) addFriend();
+    if (isHard) drawTray();
+    if (isMusic) drawMusicHud();
     if (particles.length > 300) particles.splice(0, particles.length - 300);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__sparkles = { addFriend, friends }; // for testing
+  window.__sparkles = { addFriend, friends, settings, music, play, loadSong }; // for testing
 
   // ---------- Touch / mouse ----------
   const lastTrail = new Map();
@@ -603,9 +1015,10 @@
   function tap(x, y) {
     ensureAudio();
     if (!hintGone) { hintGone = true; hint.style.opacity = 0; setTimeout(() => hint.remove(), 700); }
+    if (settings.mode === 'music') { musicTap(x, y); return; }
     if (hitFriend(x, y)) return;
     taps++;
-    const big = taps % 5 === 0;
+    const big = settings.tapsPerFriend > 0 && taps % settings.tapsPerFriend === 0;
     burst(x, y, big ? 16 : 9, big ? 1.2 : 1);
     playNote(x, y, big);
     if (big) addFriend();
@@ -628,11 +1041,20 @@
 
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault();
+    const item = trayItemAt(e.clientX, e.clientY);
+    if (item) {   // picked up an icon from the tray
+      ensureAudio(); drags.set(e.pointerId, { item, x: e.clientX, y: e.clientY });
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      playTone(660, 0.08, 'sine');
+      return;
+    }
     tap(e.clientX, e.clientY);
     lastTrail.set(e.pointerId, { x: e.clientX, y: e.clientY });
     maybeStartHold(e.clientX, e.clientY);
   });
   canvas.addEventListener('pointermove', e => {
+    const dg = drags.get(e.pointerId);
+    if (dg) { dg.x = e.clientX; dg.y = e.clientY; return; }
     const last = lastTrail.get(e.pointerId);
     if (!last) return;
     const d = Math.hypot(e.clientX - last.x, e.clientY - last.y);
@@ -642,24 +1064,92 @@
       if (d > 40) cancelHold();
     }
   });
-  const up = e => { lastTrail.delete(e.pointerId); cancelHold(); };
+  const up = e => {
+    lastTrail.delete(e.pointerId); cancelHold();
+    const d = drags.get(e.pointerId);
+    if (d) { drags.delete(e.pointerId); if (e.type === 'pointerup') dropIcon(d); }
+  };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('pointerleave', up);
 
   // Keyboard mashing works too (for little hands on a laptop)
   window.addEventListener('keydown', e => {
-    if (e.repeat) return;
+    if (e.repeat || !panel.hidden || restMode === 'break') return;
     tap(rand(W * 0.1, W * 0.9), rand(H * 0.15, H * 0.85));
   });
 
   // Stop the page from zooming, scrolling or opening menus
+  // ---------- Settings button (hold 1 second) + panel ----------
+  const gear = document.getElementById('gear');
+  let gearHold = null;
+  function gearStart(e) {
+    e.preventDefault(); e.stopPropagation();
+    const t0 = performance.now();
+    cancelAnimationFrame(gearHold);
+    const step = () => {
+      const p = Math.min(1, (performance.now() - t0) / 1000);
+      gear.style.setProperty('--p', p);
+      if (p >= 1) { gear.style.setProperty('--p', 0); openPanel(); return; }
+      gearHold = requestAnimationFrame(step);
+    };
+    gearHold = requestAnimationFrame(step);
+  }
+  function gearStop() { cancelAnimationFrame(gearHold); gear.style.setProperty('--p', 0); }
+  gear.addEventListener('pointerdown', gearStart);
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => gear.addEventListener(ev, gearStop));
+  gear.addEventListener('contextmenu', e => e.preventDefault());
+
+  function fmt(k, v) {
+    if (k === 'tapsPerFriend') return v ? v + ' taps' : 'Off';
+    if (k === 'autoSecs') return v ? v + ' sec' : 'Off';
+    if (k === 'breakLenMin') return v + ' min';
+    return v ? v + ' min' : 'Off';
+  }
+  function renderPanel() {
+    panel.querySelectorAll('.seg').forEach(seg => {
+      const k = seg.dataset.k;
+      const cur = k === 'sound' ? (soundOn ? 'on' : 'off') : String(settings[k]);
+      seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === cur));
+    });
+    panel.querySelectorAll('.step').forEach(st => { st.querySelector('output').textContent = fmt(st.dataset.k, settings[st.dataset.k]); });
+    document.getElementById('songRow').hidden = settings.mode !== 'music';
+  }
+  function openPanel() { panel.hidden = false; renderPanel(); }
+  function setMode(m) {
+    if (settings.mode === m) return;
+    settings.mode = m; friends.length = 0; drags.clear(); taps = 0;
+    if (m === 'music') loadSong();
+    lastFriendAt = performance.now();
+  }
+  panel.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'done') { panel.hidden = true; ensureAudio(); return; }
+    const seg = b.closest('.seg'), st = b.closest('.step');
+    if (seg) {
+      const k = seg.dataset.k, v = b.dataset.v;
+      if (k === 'mode') setMode(v);
+      else if (k === 'sound') {
+        soundOn = v === 'on'; soundIcon.textContent = soundOn ? '🔊' : '🔇';
+        try { localStorage.setItem('tapSparklesSound', v); } catch (err) {}
+      } else if (k === 'song') { settings.song = v; loadSong(); }
+      else settings[k] = k === 'sparkle' ? +v : v;
+    } else if (st) {
+      const k = st.dataset.k, list = CHOICES[k];
+      let i = list.indexOf(settings[k]); if (i < 0) i = 0;
+      i = Math.max(0, Math.min(list.length - 1, i + +b.dataset.d));
+      settings[k] = list[i];
+    }
+    saveSettings(); renderPanel();
+  });
+  panel.addEventListener('pointerdown', e => { if (e.target === panel) { e.preventDefault(); } });
+
   ['contextmenu', 'gesturestart', 'gesturechange', 'dblclick'].forEach(ev =>
     document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
-  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#panel .card')) e.preventDefault(); }, { passive: false });
 
   // ---------- Version + automatic updates ----------
-  const APP_VERSION = 'v9';   // also change version.txt to the same text when updating
+  const APP_VERSION = 'v10';   // also change version.txt to the same text when updating
   document.getElementById('version').textContent = APP_VERSION;
   const onGitHub = location.protocol === 'https:' && location.hostname.endsWith('github.io');
 

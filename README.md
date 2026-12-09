@@ -1,20 +1,24 @@
 # Tap Sparkles ✨
 
-A tap-anywhere game for toddlers (around 2 years old).
-
-- Every tap makes a burst of stars, hearts, flowers and bubbles with a happy note.
-- Dragging a finger leaves a sparkle trail.
-- Every 5 taps (and now and then on its own) a friend crosses the screen: a smiling star, a chicken, a sailing boat, a motorcycle, a police car or a fire truck, each with its own sound.
-- Touch a friend and it does its own little show (the chicken lays an egg, the fire truck sprays water...), then explodes into sparkles!
-- No buttons, no menus, no way to lose.
+A tap-anywhere game for toddlers (around 2 years old), with harder modes for bigger kids.
 
 **Play:** https://zacheryfunch.github.io/tap-sparkles/
 
 **On iPhone, as an app:** open the link in Safari → Share → *Add to Home Screen*. It then opens full screen, works offline, and updates itself automatically when a new version is published.
+
+## Game modes
+- **✨ Basic** (always opens in this mode): every tap makes sparkles and a happy note. Friends cross the screen (a smiling star, a chicken, a sailing boat, a motorcycle, a police car, a fire truck), each with its own sound. Touch one and it does its own little show, then explodes in its own way: feathers and eggs, a water fountain, a smoke ring with flying wheels, red and blue stars, flames, a rainbow of stars.
+- **🧩 More difficult:** friends stop in the middle with a thought bubble. Drag the right icon from the tray onto them: 🥚 egg → chicken, 🌊 wave → boat, ⛑️ helmet → motorcycle, 🛞 wheel → police car, 🔥 fire → fire truck. The star still explodes with one tap.
+- **🎸 Music:** Guitar Hero style. The background becomes 4 coloured lanes; tap the lane when the falling star reaches the circle. Score, combo and multiplier (×2, ×3, ×4). Songs: Twinkle Twinkle, Frère Jacques, Au clair de la lune.
+
+## Settings (hold the ⚙️ button in the top-left for 1 second)
+Game mode, song, sparkle amount (few / normal / lots), taps before a friend comes, seconds before a friend comes on its own, break reminders, sound.
+
+**Breaks:** by default a break is suggested after 5 minutes of play (one tap to continue) and a 1-minute break is taken after 10 minutes. All adjustable or Off in settings.
 
 **Grown-ups:** press and hold the top-right corner for 2 seconds to turn the sound on or off.
 On iPhone, if there's no sound, check the silent switch on the side of the phone.
 
 Other toddler game ideas are in [IDEAS.md](IDEAS.md).
 
-**Making a new version:** change `APP_VERSION` in `index.html` and the text in `version.txt` to the same new number (e.g. v9). Installed apps reload themselves the next time they come on screen.
+**Making a new version:** change `APP_VERSION` in `index.html` and the text in `version.txt` to the same new number (e.g. v11). Installed apps reload themselves the next time they come on screen.
