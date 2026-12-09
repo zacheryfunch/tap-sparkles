@@ -185,6 +185,7 @@
       if (AC) audio = new AC();
     }
     if (audio && audio.state !== 'running') { try { audio.resume(); } catch (e) {} }
+    if (audio && typeof loadPiano === 'function') loadPiano();
   }
 
   // Called when a finger LIFTS (iPhones only allow sound to start then)
@@ -765,24 +766,116 @@
     jacques: 'C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4:2 E4 F4 G4:2 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 G4:.5 A4:.5 G4:.5 F4:.5 E4 C4 C4 G3 C4:2 C4 G3 C4:2',
     lune: 'C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4 C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4 D4 D4 D4 D4 A3:2 A3:2 D4 C4 B3 A3 G3:4 C4 C4 C4 D4 E4:2 D4:2 C4 E4 D4 D4 C4:4'
   };
-  const LANE_COLORS = ['#ff4d6d', '#ffb703', '#4ade80', '#38bdf8'];
+  // Coloured keys like a children's piano: C red, D orange, E yellow, F green, G blue, A purple, B pink
+  const NOTE_COLORS = { C: '#ef4444', D: '#f97316', E: '#facc15', F: '#22c55e', G: '#3b82f6', A: '#8b5cf6', B: '#ec4899' };
+  const keyColor = l => NOTE_COLORS[(music.keys[l] || 'C4')[0]];
+
+  // Real grand piano recordings (Salamander Grand Piano, CC-BY 3.0, Alexander Holm)
+  const PIANO_NOTES = ['G3', 'A3', 'B3', 'C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'C5'];
+  const piano = {};
+  let pianoLoading = false;
+  function loadPiano() {
+    if (pianoLoading || !audio) return;
+    pianoLoading = true;
+    PIANO_NOTES.forEach(n => {
+      fetch('piano/' + n + '.mp3').then(r => r.arrayBuffer())
+        .then(buf => new Promise((ok, bad) => { const p = audio.decodeAudioData(buf, ok, bad); if (p && p.then) p.then(ok, bad); }))
+        .then(b => { piano[n] = b; }).catch(() => {});
+    });
+  }
+  function playPiano(name, vol = 0.9) {
+    if (!soundOn || !audio || audio.state !== 'running') return;
+    const freq = NOTE_FREQ(name);
+    let sample = piano[name] ? name : null;
+    if (!sample) {   // nearest loaded recording, tuned to the right note
+      let bestD = 1e9;
+      for (const n in piano) { const d = Math.abs(Math.log2(NOTE_FREQ(n) / freq)); if (d < bestD) { bestD = d; sample = n; } }
+    }
+    if (!sample) { tone('triangle', freq * 2, freq * 2, 0, 0.5, 0.16); return; }   // recordings not loaded yet
+    const src = audio.createBufferSource(); src.buffer = piano[sample];
+    src.playbackRate.value = freq / NOTE_FREQ(sample);
+    const g = audio.createGain(); g.gain.value = vol;
+    src.connect(g); g.connect(audio.destination); src.start();
+  }
   const BEAT = 0.6, FALL = 2.6, WINDOW = 0.3;
-  const music = { notes: [], start: null, score: 0, combo: 0, best: 0, ended: false, pops: [], flash: [0, 0, 0, 0], endAt: 0 };
+  const music = { phase: 'ready', keys: [], notes: [], start: null, score: 0, combo: 0, best: 0, pops: [], flash: [0, 0, 0, 0], endAt: 0,
+    didTutorial: false, tut: null, handX: 0, press: { lane: -1, at: 0 } };
+  const SONG_ICON = { twinkle: '⭐', jacques: '🔔', lune: '🌙' };
+  const DEMO = [{ lane: 0 }, { lane: 2 }, { lane: 4 }];
+  const PRACTICE = [{ lane: 3 }, { lane: 1 }, { lane: 5 }];
+  const FALL_PRACTICE = 1.6;
   function loadSong() {
     const list = SONGS[settings.song].split(' ').map(tok => { const [n, d] = tok.split(':'); return { n, d: d ? +d : 1 }; });
     const uniq = [...new Set(list.map(x => x.n))].sort((a, b) => NOTE_FREQ(a) - NOTE_FREQ(b));
     let t = 0;
-    music.notes = list.map(x => { const o = { t, freq: NOTE_FREQ(x.n), lane: Math.floor(uniq.indexOf(x.n) * 4 / uniq.length), hit: false, missed: false }; t += x.d * BEAT; return o; });
-    Object.assign(music, { start: null, score: 0, combo: 0, ended: false, pops: [] });
+    music.keys = uniq;   // one piano key per note the song uses, low to high
+    music.flash = uniq.map(() => 0);
+    music.notes = list.map(x => { const o = { t, name: x.n, freq: NOTE_FREQ(x.n), lane: uniq.indexOf(x.n), hit: false, missed: false }; t += x.d * BEAT; return o; });
+    Object.assign(music, { phase: 'ready', start: null, score: 0, combo: 0, best: 0, pops: [], tut: null });
   }
-  const hitY = () => H * 0.8;
-  const laneW = () => W / 4;
-  function musicPop(text, x, y, color) { music.pops.push({ text, x: Math.max(70, Math.min(W - 70, x)), y, color, life: 1 }); }
+  const hitY = () => H * 0.72;            // top of the piano keys
+  const laneW = () => W / Math.max(1, music.keys.length);
+  const laneX = l => (l + 0.5) * laneW();
+  const ringR = () => Math.min(laneW() * 0.32, 44);
+  const handY = () => hitY() + (H - hitY()) * 0.55;
+  function musicPop(text, x, y, size = 40) { music.pops.push({ text, x: Math.max(40, Math.min(W - 40, x)), y, size, life: 1 }); }
+  function pressLane(lane) {   // press a piano key: it goes down, lights up, plays its real piano note
+    music.flash[lane] = 1; music.press = { lane, at: performance.now() / 1000 };
+    playPiano(music.keys[lane]);
+    burst(laneX(lane), hitY(), 8, 0.9);
+  }
+  function cheer() {
+    musicPop('🎉', W / 2, H * 0.42, 90);
+    for (let k = 0; k < 4; k++) setTimeout(() => burst(rand(W * 0.2, W * 0.8), rand(H * 0.2, H * 0.5), 14, 1.3), k * 120);
+    [523, 659, 784, 1047].forEach((fr, k) => playTone(fr, 0.25, 'sine', k * 0.09, 0.1));
+  }
+  function startDemo(now) {
+    music.phase = 'demo'; music.handX = laneX(DEMO[0].lane);
+    music.tut = { notes: DEMO.map((d, i) => ({ ...d, t: now + FALL * 0.7 + i * 1.5, hit: false })), lastHit: 0 };
+  }
+  function startPractice(now) {
+    music.phase = 'practice';
+    music.tut = { notes: PRACTICE.map(d => ({ ...d })), i: 0, spawnAt: now + 0.3, doneAt: 0 };
+  }
+  function startSong(now) {
+    music.didTutorial = true; music.phase = 'song';
+    music.notes.forEach(n => { n.hit = false; n.missed = false; });
+    Object.assign(music, { score: 0, combo: 0, best: 0, pops: [], start: now + FALL + 0.6 });
+  }
+  function endButtons() {
+    const others = Object.keys(SONGS).filter(k => k !== settings.song);
+    const items = [{ icon: '🔁', song: settings.song }, ...others.map(k => ({ icon: SONG_ICON[k], song: k }))];
+    const R = Math.min(W / 8, 54), gap = R * 2.6;
+    return items.map((it, i) => ({ ...it, r: R, x: W / 2 + (i - (items.length - 1) / 2) * gap, y: H * 0.56 }));
+  }
+
   function musicTap(x, y) {
     const now = performance.now() / 1000;
-    if (music.start === null) { music.start = now + FALL + 0.4; return; }
-    if (music.ended) { if (now > music.endAt + 1) loadSong(); return; }
-    const lane = Math.max(0, Math.min(3, Math.floor(x / laneW())));
+    const lane = Math.max(0, Math.min(music.keys.length - 1, Math.floor(x / laneW())));
+    const ph = music.phase;
+    if (ph === 'ready') { if (music.didTutorial) startSong(now); else startDemo(now); return; }
+    if (ph === 'demo') { burst(x, y, 3, 0.7); return; }   // just watch for now
+    if (ph === 'practice') {
+      const T = music.tut, cur = T.notes[T.i];
+      if (cur && lane === cur.lane && now >= T.spawnAt + FALL_PRACTICE - 0.35) {
+        pressLane(lane); musicPop('👍', laneX(lane), hitY() - 70);
+        T.i++; T.spawnAt = now + 0.5;
+        if (T.i >= T.notes.length) { T.doneAt = now; cheer(); }
+      } else { music.flash[lane] = 0.5; burst(x, y, 3, 0.7); }
+      return;
+    }
+    if (ph === 'end') {
+      if (now < music.endAt + 1) return;
+      for (const b of endButtons()) {
+        if (Math.hypot(x - b.x, y - b.y) < b.r * 1.15) {
+          playTone(660, 0.1, 'sine');
+          if (b.song !== settings.song) { settings.song = b.song; saveSettings(); }
+          loadSong(); startSong(now); return;
+        }
+      }
+      return;
+    }
+    // ph === 'song'
     music.flash[lane] = 1;
     let best = null;
     for (const n of music.notes) {
@@ -790,97 +883,149 @@
       const dt = Math.abs(music.start + n.t - now);
       if (dt < WINDOW && (!best || dt < best.dt)) best = { n, dt };
     }
-    const lx = (lane + 0.5) * laneW();
     if (best) {
       best.n.hit = true;
       music.combo++; music.best = Math.max(music.best, music.combo);
       const mult = 1 + Math.min(3, Math.floor(music.combo / 5));
       music.score += 10 * mult;
-      playTone(best.n.freq * 2, 0.35, 'triangle', 0, 0.16); playTone(best.n.freq * 4, 0.2, 'sine', 0, 0.04);
-      burst(lx, hitY(), 8, 0.9);
-      musicPop(best.dt < 0.1 ? 'Perfect!' : 'Good!', lx, hitY() - 60, LANE_COLORS[lane]);
-      if (music.combo % 10 === 0) {   // combo celebration
-        musicPop('Combo ' + music.combo + '!', W / 2, H * 0.4, '#fff');
-        for (let k = 0; k < 4; k++) setTimeout(() => burst(rand(W * 0.2, W * 0.8), rand(H * 0.2, H * 0.5), 14, 1.3), k * 120);
-        [523, 659, 784, 1047].forEach((fr, k) => playTone(fr, 0.25, 'sine', k * 0.09, 0.1));
-      }
+      pressLane(lane);
+      musicPop(best.dt < 0.1 ? '🌟' : '👍', laneX(lane), hitY() - 70);
+      if (music.combo % 10 === 0) { musicPop('🔥' + music.combo, W / 2, H * 0.4, 56); cheer(); }
     } else {
       burst(x, y, 3, 0.7);
     }
   }
-  function drawMusic() {
-    const now = performance.now() / 1000, L = laneW(), HY = hitY();
-    // the 4 coloured lanes of the background
-    for (let l = 0; l < 4; l++) {
-      ctx.fillStyle = LANE_COLORS[l]; ctx.globalAlpha = 0.1 + music.flash[l] * 0.25;
-      ctx.fillRect(l * L, 0, L, H);
-      music.flash[l] *= 0.88;
-      ctx.globalAlpha = 0.9; ctx.strokeStyle = LANE_COLORS[l]; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc((l + 0.5) * L, HY, Math.min(L * 0.32, 44), 0, 7); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(0, HY - 1, W, 2);
-    // falling notes
-    const R = Math.min(L * 0.28, 38);
-    for (const n of music.notes) {
-      if (music.start === null || n.hit) continue;
-      const until = music.start + n.t - now;
-      if (!n.missed && until < -WINDOW) { n.missed = true; music.combo = 0; musicPop('Oops', (n.lane + 0.5) * L, HY - 40, '#cbd5e1'); }
-      if (until > FALL || until < -0.6) continue;
-      const y = HY - (until / FALL) * (HY + 40);
-      ctx.globalAlpha = n.missed ? 0.3 : 1;
-      drawShape('star', (n.lane + 0.5) * L, y, R, 0, LANE_COLORS[n.lane], n.missed ? 0.3 : 1);
-      circle((n.lane + 0.5) * L, y, R * 0.28, '#fff');
-    }
-    ctx.globalAlpha = 1;
-    // pop-up words
-    for (let i = music.pops.length - 1; i >= 0; i--) {
-      const p = music.pops[i]; p.life -= 0.02; p.y -= 0.8;
-      ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color;
-      ctx.font = 'bold 26px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(p.text, p.x, p.y);
-      if (p.life <= 0) music.pops.splice(i, 1);
-    }
-    ctx.globalAlpha = 1;
+
+  function drawNote(lane, y, alpha = 1) {
+    const R = Math.min(laneW() * 0.28, 38);
+    drawShape('star', laneX(lane), y - R * 0.9, R, 0, keyColor(lane), alpha);
+    ctx.globalAlpha = alpha; circle(laneX(lane), y, R * 0.28, '#fff'); ctx.globalAlpha = 1;
   }
-  function drawMusicHud() {
-    const now = performance.now() / 1000;
-    ctx.fillStyle = 'rgba(15,10,40,.45)'; rr(W / 2 - 110, 10, 220, music.combo >= 2 ? 72 : 44, 18); ctx.fill();
-    // score + combo
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.font = 'bold 26px system-ui, sans-serif';
-    const topY = 18;
-    ctx.fillText('Score ' + music.score, W / 2, topY);
-    if (music.combo >= 2) {
-      const mult = 1 + Math.min(3, Math.floor(music.combo / 5));
-      ctx.font = 'bold 20px system-ui, sans-serif'; ctx.fillStyle = '#ffe14d';
-      ctx.fillText('Combo ' + music.combo + (mult > 1 ? '  ×' + mult : ''), W / 2, topY + 34);
+  function drawHand(x, pressed, bob = 0) {
+    const y = handY() + bob - (pressed ? 16 : 0);
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 10;
+    emoji('👆', x, y, 54);
+    ctx.restore();
+  }
+  function drawMusic() {
+    const now = performance.now() / 1000, L = laneW(), HY = hitY(), RR = ringR();
+    const ph = music.phase, T = music.tut;
+    const waitingLane = ph === 'practice' && T.notes[T.i] && now >= T.spawnAt + FALL_PRACTICE ? T.notes[T.i].lane : -1;
+    // soft coloured lanes above each key
+    const K = music.keys.length, KH = H - HY;
+    for (let l = 0; l < K; l++) {
+      ctx.fillStyle = keyColor(l); ctx.globalAlpha = 0.07 + music.flash[l] * 0.25;
+      ctx.fillRect(l * L, 0, L, HY);
     }
-    // start / end messages
-    ctx.font = 'bold 32px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle';
-    if (music.start === null) {
-      ctx.fillText('🎸 Tap to start', W / 2, H * 0.42);
-      ctx.font = '20px system-ui, sans-serif';
-      ctx.fillText({ twinkle: 'Twinkle Twinkle', jacques: 'Frère Jacques', lune: 'Au clair de la lune' }[settings.song], W / 2, H * 0.42 + 40);
-      ctx.fillText('Tap the lane when the star reaches the circle', W / 2, H * 0.42 + 72);
-    } else {
+    // the piano keyboard
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#1c1530'; ctx.fillRect(0, HY - 6, W, KH + 6);
+    for (let l = 0; l < K; l++) {
+      const f = music.flash[l], down = f * 6, x = l * L + 2, w = L - 4;
+      const glow = l === waitingLane ? 0.35 + Math.sin(now * 6) * 0.25 : 0;
+      ctx.fillStyle = '#fdfdfb'; rr(x, HY + down, w, KH - 4, 8); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(x, HY + KH - 18 + down, w, 14);
+      ctx.fillStyle = keyColor(l); rr(x, HY + down, w, 14, 6); ctx.fill();           // coloured stripe
+      if (f > 0.05 || glow > 0) { ctx.globalAlpha = Math.max(f * 0.55, glow); ctx.fillStyle = keyColor(l); rr(x, HY + down, w, KH - 4, 8); ctx.fill(); ctx.globalAlpha = 1; }
+      music.flash[l] *= 0.88;
+    }
+    // black keys, only where a real piano has them
+    const WHITE = 'CDEFGAB', idx = n => (+n[n.length - 1]) * 7 + WHITE.indexOf(n[0]);
+    for (let l = 0; l < K - 1; l++) {
+      const a = music.keys[l], b = music.keys[l + 1];
+      if (idx(b) - idx(a) === 1 && a[0] !== 'E' && a[0] !== 'B') {
+        ctx.fillStyle = '#16121f'; rr((l + 1) * L - L * 0.22, HY - 2, L * 0.44, KH * 0.55, 6); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect((l + 1) * L - L * 0.16, HY + KH * 0.55 - 16, L * 0.32, 6);
+      }
+    }
+    const yFor = until => HY - (until / FALL) * (HY + 40);
+    void RR;
+
+    if (ph === 'ready') {   // big pulsing play button
+      const p = 1 + Math.sin(now * 4) * 0.08;
+      ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.arc(W / 2, H * 0.42, 80 * p, 0, 7); ctx.fill();
+      emoji('▶️', W / 2, H * 0.42, 90 * p);
+      emoji(SONG_ICON[settings.song], W / 2, H * 0.42 + 110, 44);
+    } else if (ph === 'demo') {   // watch: notes play by themselves, the hand shows how
+      let next = null;
+      for (const n of T.notes) {
+        if (n.hit) continue;
+        const until = n.t - now;
+        if (until <= 0) { n.hit = true; T.lastHit = now; pressLane(n.lane); musicPop('👍', laneX(n.lane), HY - 70); continue; }
+        if (!next) next = n;
+        if (until < FALL) drawNote(n.lane, yFor(until));
+      }
+      const tx = laneX(next ? next.lane : music.press.lane >= 0 ? music.press.lane : 0);
+      music.handX += (tx - music.handX) * 0.12;
+      drawHand(music.handX, now - music.press.at < 0.25);
+      if (!next && now > T.lastHit + 1.2) startPractice(now);
+    } else if (ph === 'practice') {   // your turn: each note waits for the child
+      const cur = T.notes[T.i];
+      if (cur) {
+        const until = Math.max(0, T.spawnAt + FALL_PRACTICE - now);
+        if (now >= T.spawnAt) drawNote(cur.lane, HY - (until / FALL_PRACTICE) * (HY + 40));
+        if (now > T.spawnAt + FALL_PRACTICE + 0.8) drawHand(laneX(cur.lane), false, Math.sin(now * 6) * 8);   // hint
+      } else if (now > T.doneAt + 1.8) startSong(now);
+    } else if (ph === 'song' || ph === 'end') {
+      for (const n of music.notes) {
+        if (n.hit) continue;
+        const until = music.start + n.t - now;
+        if (ph === 'song' && !n.missed && until < -WINDOW) { n.missed = true; music.combo = 0; musicPop('💨', laneX(n.lane), HY - 50, 34); }
+        if (until > FALL || until < -0.6) continue;
+        drawNote(n.lane, yFor(until), n.missed ? 0.3 : 1);
+      }
       const last = music.notes[music.notes.length - 1];
-      if (!music.ended && now > music.start + last.t + 1.2) {
-        music.ended = true; music.endAt = now;
+      if (ph === 'song' && now > music.start + last.t + 1.2) {
+        music.phase = 'end'; music.endAt = now;
         for (let k = 0; k < 6; k++) setTimeout(() => burst(rand(W * 0.15, W * 0.85), rand(H * 0.15, H * 0.55), 14, 1.3), k * 150);
         [523, 659, 784, 1047, 1319].forEach((fr, k) => playTone(fr, 0.3, 'sine', k * 0.1, 0.1));
       }
-      if (music.ended) {
-        const hits = music.notes.filter(n => n.hit).length;
-        ctx.fillText('Bravo! 🎉', W / 2, H * 0.36);
-        ctx.font = 'bold 24px system-ui, sans-serif';
-        ctx.fillText('Score ' + music.score + ' · ' + hits + '/' + music.notes.length + ' notes', W / 2, H * 0.36 + 44);
-        ctx.fillText('Best combo ' + music.best, W / 2, H * 0.36 + 80);
-        ctx.font = '20px system-ui, sans-serif';
-        if (now > music.endAt + 1) ctx.fillText('Tap to play again', W / 2, H * 0.36 + 120);
+    }
+    // pop-up icons
+    for (let i = music.pops.length - 1; i >= 0; i--) {
+      const p = music.pops[i]; p.life -= 0.018; p.y -= 0.8;
+      ctx.save(); emoji(p.text, p.x, p.y, p.size); ctx.restore();
+      ctx.save(); ctx.globalAlpha = 1; ctx.restore();
+      if (p.life <= 0) music.pops.splice(i, 1);
+    }
+  }
+  function drawMusicHud() {
+    const now = performance.now() / 1000;
+    if (music.phase === 'song' || music.phase === 'end') {   // 🏆 score and 🔥 combo
+      const two = music.combo >= 2;
+      ctx.fillStyle = 'rgba(15,10,40,.45)'; rr(W / 2 - 100, 10, 200, two ? 76 : 46, 18); ctx.fill();
+      ctx.font = 'bold 26px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+      ctx.fillText('🏆 ' + music.score, W / 2, 33);
+      if (two) {
+        const mult = 1 + Math.min(3, Math.floor(music.combo / 5));
+        ctx.font = 'bold 22px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif'; ctx.fillStyle = '#ffe14d';
+        ctx.fillText('🔥 ' + music.combo + (mult > 1 ? '  ×' + mult : ''), W / 2, 66);
+      }
+    }
+    if (music.phase === 'end') {   // 🎉, 1–3 stars, then: play again or pick another song
+      const a = Math.min(1, (now - music.endAt) / 0.6);
+      ctx.save(); ctx.globalAlpha = a * 0.55; ctx.fillStyle = '#0f0a28'; ctx.fillRect(0, 0, W, H); ctx.restore();
+      const hits = music.notes.filter(n => n.hit).length, ratio = hits / music.notes.length;
+      const stars = ratio >= 0.8 ? 3 : ratio >= 0.5 ? 2 : 1;
+      emoji('🎉', W / 2, H * 0.24, 80 + Math.sin(now * 3) * 6);
+      for (let i = 0; i < 3; i++) {
+        ctx.save(); emoji('🌟', W / 2 + (i - 1) * 64, H * 0.38, 52); ctx.restore();
+        if (i >= stars) { ctx.save(); ctx.globalAlpha = 0.75; ctx.fillStyle = '#0f0a28'; ctx.beginPath(); ctx.arc(W / 2 + (i - 1) * 64, H * 0.38, 30, 0, 7); ctx.fill(); ctx.restore(); }
+      }
+      if (now > music.endAt + 1) {
+        endButtons().forEach((b, i) => {
+          const p = 1 + Math.sin(now * 3 + i) * 0.05;
+          ctx.fillStyle = i === 0 ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.18)';
+          ctx.beginPath(); ctx.arc(b.x, b.y, b.r * p, 0, 7); ctx.fill();
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.stroke();
+          emoji(b.icon, b.x, b.y, b.r * 1.05 * p);
+        });
       }
     }
   }
+
+  loadSong();
 
   // ---------- BREAKS: suggest one, then take one ----------
   const rest = document.getElementById('rest');
@@ -1006,7 +1151,7 @@
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__sparkles = { addFriend, friends, settings, music, play, loadSong }; // for testing
+  window.__sparkles = { addFriend, friends, settings, music, play, loadSong, piano }; // for testing
 
   // ---------- Touch / mouse ----------
   const lastTrail = new Map();
@@ -1119,7 +1264,7 @@
   function setMode(m) {
     if (settings.mode === m) return;
     settings.mode = m; friends.length = 0; drags.clear(); taps = 0;
-    if (m === 'music') loadSong();
+    if (m === 'music') { music.didTutorial = false; loadSong(); }
     lastFriendAt = performance.now();
   }
   panel.addEventListener('click', e => {
@@ -1149,7 +1294,7 @@
   document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#panel .card')) e.preventDefault(); }, { passive: false });
 
   // ---------- Version + automatic updates ----------
-  const APP_VERSION = 'v10';   // also change version.txt to the same text when updating
+  const APP_VERSION = 'v11';   // also change version.txt to the same text when updating
   document.getElementById('version').textContent = APP_VERSION;
   const onGitHub = location.protocol === 'https:' && location.hostname.endsWith('github.io');
 
