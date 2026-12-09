@@ -47,7 +47,7 @@
 <canvas id="c"></canvas>
 <div id="hint"><div><span>👆</span>Tap!</div></div>
 <div id="sound">🔊</div>
-<div id="version">v6</div>
+<div id="version">v7</div>
 <script>
 (() => {
   const canvas = document.getElementById('c');
@@ -275,9 +275,10 @@
   function hitFriend(x, y) {
     for (let i = friends.length - 1; i >= 0; i--) {
       const f = friends[i];
-      if (Math.abs(x - f.x) < f.hw && Math.abs(y - f.cy) < f.hh) {
-        friends.splice(i, 1);
-        explode(f.x, f.cy, f.color, f.size);
+      if (f.rt === undefined && Math.abs(x - f.x) < f.hw && Math.abs(y - f.cy) < f.hh) {
+        f.rt = 0;                 // start its little show, then it explodes
+        friendSound(f.kind);
+        if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
         return true;
       }
     }
@@ -494,12 +495,34 @@
     wheel(-s * 1.2, s * 0.42, s * 0.28, spin); wheel(-s * 0.55, s * 0.42, s * 0.28, spin); wheel(s * 1.25, s * 0.42, s * 0.28, spin);
   }
 
+  const REACT_FRAMES = 70;   // about 1 second of show before the explosion
+  function dot(x, y, vx, vy, size, color, decay) {
+    particles.push({ x, y, vx, vy, size, color, shape: 'circle', rot: 0, vr: 0, life: 1, decay });
+  }
+  function reactEffects(f) {
+    const s = f.size, d = f.dir, r = f.rt;
+    if (f.kind === 'chicken' && r === 30) {          // lays an egg!
+      dot(f.x - d * s * 0.2, f.cy + s * 0.4, 0, 1, s * 0.16, '#fff7e6', 0.008);
+    } else if (f.kind === 'boat' && r % 3 === 0) {    // water splashes
+      dot(f.x + rand(-s, s), f.cy + s * 0.35, rand(-3, 3), rand(-7, -3), rand(5, 10), '#7dd3fc', 0.03);
+    } else if (f.kind === 'moto' && r % 2 === 0) {    // lots of smoke
+      dot(f.x - d * s * 0.9, f.cy + s * 0.25, -d * rand(1, 3), rand(-1.5, -0.3), rand(8, 16), '#d4d6e2', 0.025);
+    } else if (f.kind === 'fire') {                   // water spray from the ladder
+      for (let k = 0; k < 2; k++) dot(f.x - d * s * 1.6, f.cy - s * 0.55, -d * rand(4, 7), rand(-6, -3), rand(4, 8), '#7dd3fc', 0.022);
+    } else if (f.kind === 'star' && r % 4 === 0) {
+      trail(f.x + rand(-s, s), f.cy + rand(-s, s));
+    }
+  }
+
   const DRAW = { star: drawStar, chicken: drawChicken, boat: drawBoat, moto: drawMoto, police: drawPolice, fire: drawFire };
 
   function drawFriend(f) {
     const s = f.size;
     let bob = 0;
-    if (f.kind === 'star') bob = Math.abs(Math.sin(f.t * 0.12)) * s * 0.6;
+    const rp = f.rt !== undefined ? f.rt / REACT_FRAMES : -1;   // 0..1 while doing its show
+    if (rp >= 0 && f.kind === 'chicken') bob = Math.sin(rp * Math.PI) * s * 1.3;
+    else if (rp >= 0 && (f.kind === 'police' || f.kind === 'fire')) bob = Math.abs(Math.sin(f.rt * 0.35)) * s * 0.2;
+    else if (f.kind === 'star') bob = Math.abs(Math.sin(f.t * 0.12)) * s * 0.6;
     else if (f.kind === 'chicken') bob = Math.abs(Math.sin(f.t * 0.25)) * s * 0.08;
     else if (f.kind === 'boat') bob = Math.sin(f.t * 0.06) * s * 0.06;
     else bob = Math.abs(Math.sin(f.t * 0.4)) * s * 0.03;
@@ -508,6 +531,12 @@
     ctx.translate(f.x, f.cy);
     ctx.shadowColor = 'rgba(0,0,0,.22)'; ctx.shadowBlur = 16;
     if (f.dir < 0) ctx.scale(-1, 1);
+    if (rp >= 0) {
+      if (f.kind === 'star') { ctx.rotate(f.rt * 0.3); ctx.scale(1 + rp * 0.6, 1 + rp * 0.6); }
+      else if (f.kind === 'boat') ctx.rotate(Math.sin(f.rt * 0.3) * 0.3);
+      else if (f.kind === 'moto') { ctx.translate(-s * 0.7, s * 0.35); ctx.rotate(-Math.min(1, rp * 3) * 0.55); ctx.translate(s * 0.7, -s * 0.35); }
+      else ctx.scale(1 + Math.sin(rp * Math.PI) * 0.15, 1 + Math.sin(rp * Math.PI) * 0.15);
+    }
     DRAW[f.kind](f, s);
     ctx.restore();
   }
@@ -546,7 +575,11 @@
     }
     for (let i = friends.length - 1; i >= 0; i--) {
       const f = friends[i];
-      f.x += f.vx; f.t++;
+      if (f.rt !== undefined) {
+        f.rt++; f.t += 3;
+        reactEffects(f);
+        if (f.rt > REACT_FRAMES) { friends.splice(i, 1); explode(f.x, f.cy, f.color, f.size); continue; }
+      } else { f.x += f.vx; f.t++; }
       if (f.kind === 'star' && f.t % 6 === 0) trail(f.x, f.cy);
       if (f.kind === 'moto' && f.t % 5 === 0) particles.push({
         x: f.x - f.dir * f.size * 0.9, y: f.cy + f.size * 0.2, vx: -f.dir * rand(0.5, 1.5), vy: rand(-0.8, -0.2),
