@@ -221,15 +221,15 @@
       const a = rand(0, Math.PI * 2), s = rand(2, 9) * sizeMul;
       particles.push({
         x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 2,
-        size: rand(8, 20) * sizeMul, color: Math.random() < 0.6 ? color : pick(colors),
+        size: rand(8, 18) * sizeMul, color: Math.random() < 0.6 ? color : pick(colors),
         shape: Math.random() < 0.7 ? shape : pick(shapes),
-        rot: rand(0, Math.PI * 2), vr: rand(-0.15, 0.15), life: 1, decay: rand(0.008, 0.016)
+        rot: rand(0, Math.PI * 2), vr: rand(-0.15, 0.15), life: 1, decay: rand(0.016, 0.026)
       });
     }
   }
 
   function trail(x, y) {
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 1; i++) {
       particles.push({
         x: x + rand(-6, 6), y: y + rand(-6, 6), vx: rand(-1.5, 1.5), vy: rand(-2, 0.5),
         size: rand(6, 13), color: pick(colors), shape: pick(['star', 'circle']),
@@ -283,18 +283,18 @@
     blooms.push({ x, y, r: 0, max: size * 3, color: '#fff7c2', shape: 'circle', life: 1, rot: 0 });
     blooms.push({ x, y, r: 0, max: size * 2.2, color, shape: 'star', life: 1, rot: 0 });
     // lots of flying stars and shapes
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 60; i++) {
       const a = rand(0, Math.PI * 2), s = rand(4, 16);
       particles.push({
         x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 3,
         size: rand(10, 26), color: Math.random() < 0.4 ? color : pick(colors),
         shape: Math.random() < 0.6 ? 'star' : pick(shapes),
-        rot: rand(0, 6), vr: rand(-0.2, 0.2), life: 1, decay: rand(0.006, 0.012)
+        rot: rand(0, 6), vr: rand(-0.2, 0.2), life: 1, decay: rand(0.012, 0.02)
       });
     }
     // a few mini smiling stars fly out too
-    for (let i = 0; i < 4; i++) {
-      setTimeout(() => burst(x + rand(-size, size), y + rand(-size, size), 20, 1.2), 120 * (i + 1));
+    for (let i = 0; i < 2; i++) {
+      setTimeout(() => burst(x + rand(-size, size), y + rand(-size, size), 8, 1.1), 120 * (i + 1));
     }
     playBoom();
     if (navigator.vibrate) { try { navigator.vibrate([30, 40, 60]); } catch (e) {} }
@@ -552,7 +552,7 @@
     }
     // A friend also wanders in on its own now and then
     if (hintGone && friends.length === 0 && performance.now() - lastFriendAt > 9000) addFriend();
-    if (particles.length > 900) particles.splice(0, particles.length - 900);
+    if (particles.length > 300) particles.splice(0, particles.length - 300);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -567,8 +567,8 @@
     if (!hintGone) { hintGone = true; hint.style.opacity = 0; setTimeout(() => hint.remove(), 700); }
     if (hitFriend(x, y)) return;
     taps++;
-    const big = taps % 12 === 0;
-    burst(x, y, big ? 40 : 22, big ? 1.4 : 1);
+    const big = taps % 5 === 0;
+    burst(x, y, big ? 16 : 9, big ? 1.2 : 1);
     playNote(x, y, big);
     if (big) addFriend();
     if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
