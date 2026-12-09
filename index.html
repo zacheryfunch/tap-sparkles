@@ -868,18 +868,20 @@
     const now = performance.now() / 1000;
     const lane = Math.max(0, Math.min(music.keys.length - 1, Math.floor(x / laneW())));
     const ph = music.phase;
-    if (ph === 'ready') { if (music.didTutorial) startSong(now); else startDemo(now); return; }
-    if (ph === 'demo') { burst(x, y, 3, 0.7); return; }   // just watch for now
+    const onKeys = y >= hitY();   // touching the keyboard always plays the piano
+    if (ph === 'ready') { if (onKeys) { pressLane(lane); return; } if (music.didTutorial) startSong(now); else startDemo(now); return; }
+    if (ph === 'demo') { pressLane(lane); return; }   // free play while watching
     if (ph === 'practice') {
       const T = music.tut, cur = T.notes[T.i];
       if (cur && lane === cur.lane && now >= T.spawnAt + FALL_PRACTICE - 0.35) {
         pressLane(lane); musicPop('👍', laneX(lane), hitY() - 70);
         T.i++; T.spawnAt = now + 0.5;
         if (T.i >= T.notes.length) { T.doneAt = now; cheer(); }
-      } else { music.flash[lane] = 0.5; burst(x, y, 3, 0.7); }
+      } else pressLane(lane);   // wrong key still plays its note
       return;
     }
     if (ph === 'end') {
+      if (onKeys) { pressLane(lane); return; }
       if (now < music.endAt + 1) return;
       for (const b of endButtons()) {
         if (Math.hypot(x - b.x, y - b.y) < b.r * 1.15) {
@@ -907,7 +909,7 @@
       musicPop(best.dt < 0.1 ? '🌟' : '👍', laneX(lane), hitY() - 70);
       if (music.combo % 10 === 0) { musicPop('🔥' + music.combo, W / 2, H * 0.4, 56); cheer(); }
     } else {
-      burst(x, y, 3, 0.7);
+      pressLane(lane);   // no note there: the key still plays, no penalty
     }
   }
 
@@ -1331,7 +1333,7 @@
   document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#panel .card')) e.preventDefault(); }, { passive: false });
 
   // ---------- Version + automatic updates ----------
-  const APP_VERSION = 'v12';   // also change version.txt to the same text when updating
+  const APP_VERSION = 'v13';   // also change version.txt to the same text when updating
   document.getElementById('version').textContent = APP_VERSION;
   const onGitHub = location.protocol === 'https:' && location.hostname.endsWith('github.io');
 
