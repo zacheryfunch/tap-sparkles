@@ -10,7 +10,7 @@ A tap-anywhere game for toddlers (around 2 years old), with a harder mode for bi
 
 ## Game modes
 - **✨ Basic** (always opens in this mode): every tap makes sparkles and a happy note. Friends cross the screen (a smiling star, a chicken, a sailing boat, a motorcycle, a police car, a fire truck), each with its own sound. Touch one and it does its own little show, then explodes in its own way: feathers and eggs, a water fountain, a smoke ring with flying wheels, red and blue stars, flames, a rainbow of stars.
-- **🧩 More difficult:** friends stop in the middle with a thought bubble. Drag the right icon from the tray onto them: 🥚 egg → chicken, 🌊 wave → boat, ⛑️ helmet → motorcycle, 🛞 wheel → police car, 🔥 fire → fire truck. The star still explodes with one tap.
+- **🧩 More difficult:** friends stop in the middle with a thought bubble. Drag the right icon from the tray onto them: 🥚 egg → chicken, 🌊 wave → boat, ⛑️ helmet → motorcycle, 🛞 wheel → police car, 🔥 fire → fire truck. The star still explodes with one tap. Each time this mode is switched on, a short demo shows a hand feeding each friend its icon once.
 
 ## Settings (hold the ⚙️ button in the top-left for 1 second)
 Game mode, sparkle amount (few / normal / lots), taps before a friend comes, seconds before a friend comes on its own, break reminders, sound.

@@ -384,6 +384,7 @@
     if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
   }
   function hitFriend(x, y) {
+    if (tut) return false;   // the demo is playing: taps just make sparkles
     if (settings.mode === 'hard') {
       const f = friendAt(x, y);
       if (!f) return false;
@@ -709,8 +710,59 @@
     const S = traySize(), gap = S * 1.25;
     return { x: W / 2 + (i - 2) * gap, y: H - S * 0.8 - 14 };
   }
+  // ---------- MORE DIFFICULT tutorial: a hand shows once how to feed each friend ----------
+  const TUT_ORDER = ['chicken', 'boat', 'moto', 'police', 'fire', 'star'];
+  let tut = null;   // { queue, f, stage, t0, from, to, item }
+  function startHardTutorial() { tut = { queue: TUT_ORDER.slice(), f: null, stage: 'next', t0: 0 }; friends.length = 0; drags.delete('demo'); }
+  function tickTutorial() {
+    if (!tut || !panel.hidden || restMode === 'break') return;
+    const now = performance.now();
+    if (tut.stage === 'next') {
+      const kind = tut.queue.shift();
+      if (!kind) { tut = null; lastFriendAt = now; return; }
+      addFriend(kind);
+      const f = friends[friends.length - 1];
+      f.stopX = W / 2; f.vx *= 2.2; f.demo = true;
+      tut.f = f; tut.stage = 'arrive';
+    } else if (tut.stage === 'arrive') {
+      if (tut.f.pause > 0) { tut.stage = 'wait'; tut.t0 = now; }
+      else if (tut.f.stopX === null && Math.abs(tut.f.x - W / 2) < 8) { tut.f.pause = 9999; tut.stage = 'wait'; tut.t0 = now; }
+    } else if (tut.stage === 'wait' && now - tut.t0 > 500) {
+      if (tut.f.kind === 'star') { tut.stage = 'tapmove'; tut.t0 = now; tut.from = { x: W / 2, y: H * 0.85 }; }
+      else {
+        const i = TRAY.findIndex(t => t.kind === tut.f.kind);
+        tut.item = TRAY[i]; tut.from = trayPos(i); tut.stage = 'grab'; tut.t0 = now;
+      }
+    } else if (tut.stage === 'grab' && now - tut.t0 > 700) {   // hand picks the icon up
+      drags.set('demo', { item: tut.item, x: tut.from.x, y: tut.from.y }); playTone(660, 0.08, 'sine');
+      tut.stage = 'drag'; tut.t0 = now;
+    } else if (tut.stage === 'drag') {   // hand carries it to the friend
+      const p = Math.min(1, (now - tut.t0) / 1300), e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const d = drags.get('demo'); d.x = tut.from.x + (tut.f.x - tut.from.x) * e; d.y = tut.from.y + (tut.f.cy - tut.from.y) * e;
+      if (p >= 1) { drags.delete('demo'); startShow(tut.f); [523, 659, 784].forEach((fr, k) => playTone(fr, 0.2, 'sine', k * 0.08)); tut.stage = 'show'; tut.t0 = now; }
+    } else if (tut.stage === 'tapmove') {   // star: the hand just taps it once
+      const p = Math.min(1, (now - tut.t0) / 1000);
+      tut.hand = { x: tut.from.x + (tut.f.x - tut.from.x) * p, y: tut.from.y + (tut.f.cy + 20 - tut.from.y) * p };
+      if (p >= 1) { startShow(tut.f); tut.stage = 'show'; tut.t0 = now; }
+    } else if (tut.stage === 'show' && !friends.includes(tut.f) && now - tut.t0 > 1500) {
+      tut.hand = null; tut.stage = 'next';
+    }
+  }
+  function drawTutorialHand() {
+    if (!tut) return;
+    const now = performance.now();
+    let x, y, press = false;
+    const d = drags.get('demo');
+    if (tut.stage === 'grab') { x = tut.from.x; y = tut.from.y; press = (now - tut.t0) > 450; }
+    else if (d) { x = d.x; y = d.y; press = true; }
+    else if (tut.stage === 'tapmove' && tut.hand) { x = tut.hand.x; y = tut.hand.y; press = (now - tut.t0) > 850; }
+    else return;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 10;
+    emoji('👆', x + 6, y + 38 - (press ? 10 : 0), 52); ctx.restore();
+  }
+
   function trayItemAt(x, y) {
-    if (settings.mode !== 'hard') return null;
+    if (settings.mode !== 'hard' || tut) return null;
     const S = traySize();
     for (let i = 0; i < TRAY.length; i++) { const p = trayPos(i); if (Math.hypot(x - p.x, y - p.y) < S * 0.6) return TRAY[i]; }
     return null;
@@ -872,14 +924,15 @@
       if (f.x < -f.hw - 60 || f.x > W + f.hw + 60) friends.splice(i, 1);
     }
     // A friend also wanders in on its own now and then
-    if (settings.autoSecs && hintGone && friends.length === 0 && performance.now() - lastFriendAt > settings.autoSecs * 1000) addFriend();
-    if (isHard) drawTray();
+    if (isHard) tickTutorial();
+    if (!tut && settings.autoSecs && hintGone && friends.length === 0 && performance.now() - lastFriendAt > settings.autoSecs * 1000) addFriend();
+    if (isHard) { drawTray(); drawTutorialHand(); }
 
     if (particles.length > 300) particles.splice(0, particles.length - 300);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__sparkles = { addFriend, friends, settings, play }; // for testing
+  window.__sparkles = { addFriend, friends, settings, play, get tut() { return tut; } }; // for testing
 
   // ---------- Touch / mouse ----------
   const lastTrail = new Map();
@@ -890,7 +943,7 @@
     if (!hintGone) { hintGone = true; hint.style.opacity = 0; setTimeout(() => hint.remove(), 700); }
     if (hitFriend(x, y)) return;
     taps++;
-    const big = settings.tapsPerFriend > 0 && taps % settings.tapsPerFriend === 0;
+    const big = !tut && settings.tapsPerFriend > 0 && taps % settings.tapsPerFriend === 0;
     burst(x, y, big ? 16 : 9, big ? 1.2 : 1);
     playNote(x, y, big);
     if (big) addFriend();
@@ -991,6 +1044,8 @@
     if (settings.mode === m) return;
     settings.mode = m; friends.length = 0; drags.clear(); taps = 0;
     lastFriendAt = performance.now();
+    tut = null;
+    if (m === 'hard') startHardTutorial();
   }
   panel.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1018,7 +1073,7 @@
   document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('#panel .card')) e.preventDefault(); }, { passive: false });
 
   // ---------- Version + automatic updates ----------
-  const APP_VERSION = 'v15';   // also change version.txt to the same text when updating
+  const APP_VERSION = 'v16';   // also change version.txt to the same text when updating
   document.getElementById('version').textContent = APP_VERSION;
   const onGitHub = location.protocol === 'https:' && location.hostname.endsWith('github.io');
 
