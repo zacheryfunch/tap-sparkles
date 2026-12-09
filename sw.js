@@ -1,6 +1,6 @@
 // Keeps Tap Sparkles working offline after the first visit.
 // Change VERSION whenever the game is updated so phones pick up the new copy.
-const VERSION = 'tap-sparkles-v1';
+const VERSION = 'tap-sparkles-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
