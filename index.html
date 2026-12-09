@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1a1240">
+<meta name="apple-mobile-web-app-title" content="Sparkles">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Tap Sparkles</title>
+<meta name="claude:search" content="A tap-anywhere toddler game. Every touch makes a burst of colorful stars, hearts, flowers and bubbles with a happy musical note. Sometimes a smiling star bounces across the screen and explodes into sparkles when touched. A baby touch game or sensory play app.">
+
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #1a1240;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hint {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    pointer-events: none; font: 700 clamp(28px, 8vw, 64px)/1.2 "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif;
+    color: #fff; text-shadow: 0 4px 0 rgba(0,0,0,.25);
+    animation: pulse 1.6s ease-in-out infinite; transition: opacity .6s;
+  }
+  #hint span { font-size: 1.6em; display: block; text-align: center; }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+  #sound {
+    position: fixed; top: max(10px, env(safe-area-inset-top)); right: 12px;
+    font-size: 22px; opacity: .35; pointer-events: none; color: #fff;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hint"><div><span>👆</span>Tap!</div></div>
+<div id="sound">🔊</div>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const hint = document.getElementById('hint');
+  const soundIcon = document.getElementById('sound');
+  let W, H, DPR;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- Sound (gentle, happy notes) ----------
+  let audio = null, soundOn = true;
+  try { soundOn = localStorage.getItem('tapSparklesSound') !== 'off'; } catch (e) {}
+  soundIcon.textContent = soundOn ? '🔊' : '🔇';
+  const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.5]; // C major pentatonic-ish
+  // iPhone: treat our sound like music so the silent switch doesn't mute it
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+
+  // Older iPhones: playing a silent <audio> clip moves sound to the "media" channel too
+  let silentEl = null;
+  function silentWavUrl() {
+    const n = 4410, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
+
+  function ensureAudio() {
+    if (!audio) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audio = new AC();
+    }
+    if (audio && audio.state !== 'running') { try { audio.resume(); } catch (e) {} }
+  }
+
+  // Called when a finger LIFTS (iPhones only allow sound to start then)
+  function unlockAudio() {
+    ensureAudio();
+    if (!audio) return;
+    try { // a tiny silent sound "wakes up" the speaker on iPhone
+      const b = audio.createBuffer(1, 1, 22050), s = audio.createBufferSource();
+      s.buffer = b; s.connect(audio.destination); s.start(0);
+    } catch (e) {}
+    if (!navigator.audioSession && !silentEl) {
+      try {
+        silentEl = document.createElement('audio');
+        silentEl.setAttribute('playsinline', ''); silentEl.setAttribute('x-webkit-airplay', 'deny');
+        silentEl.loop = true; silentEl.src = silentWavUrl();
+        const p = silentEl.play(); if (p && p.catch) p.catch(() => { silentEl = null; });
+      } catch (e) { silentEl = null; }
+    }
+  }
+  ['pointerup', 'touchend', 'click', 'keydown'].forEach(ev =>
+    window.addEventListener(ev, unlockAudio, { capture: true, passive: true }));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && audio && audio.state !== 'running') { try { audio.resume(); } catch (e) {} }
+  });
+  function playNote(x, y, big) {
+    if (!soundOn || !audio) return;
+    const i = Math.floor((1 - y / H) * scale.length);
+    const freq = scale[Math.max(0, Math.min(scale.length - 1, i))];
+    const t = audio.currentTime;
+    const master = audio.createGain();
+    master.gain.setValueAtTime(0.0001, t);
+    master.gain.exponentialRampToValueAtTime(big ? 0.28 : 0.18, t + 0.02);
+    master.gain.exponentialRampToValueAtTime(0.0001, t + (big ? 1.2 : 0.7));
+    master.connect(audio.destination);
+    [1, 2].forEach((mult, k) => {
+      const o = audio.createOscillator();
+      o.type = k === 0 ? 'sine' : 'triangle';
+      o.frequency.setValueAtTime(freq * mult, t);
+      const g = audio.createGain();
+      g.gain.value = k === 0 ? 1 : 0.25;
+      o.connect(g); g.connect(master);
+      o.start(t); o.stop(t + 1.3);
+    });
+    if (big) { // little rising "ta-da"
+      [1.25, 1.5].forEach((m, k) => {
+        const o = audio.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(freq * m, t + 0.12 * (k + 1));
+        const g = audio.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.setValueAtTime(0.15, t + 0.12 * (k + 1));
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12 * (k + 1) + 0.6);
+        o.connect(g); g.connect(audio.destination);
+        o.start(t); o.stop(t + 1.2);
+      });
+    }
+  }
+
+  function playBoom() {
+    if (!soundOn || !audio) return;
+    const t = audio.currentTime;
+    // soft "poof"
+    const len = audio.sampleRate * 0.5;
+    const buf = audio.createBuffer(1, len, audio.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    const noise = audio.createBufferSource(); noise.buffer = buf;
+    const lp = audio.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+    const ng = audio.createGain(); ng.gain.value = 0.35;
+    noise.connect(lp); lp.connect(ng); ng.connect(audio.destination); noise.start(t);
+    // happy rising sparkle notes
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((f, k) => {
+      const o = audio.createOscillator(); o.type = 'triangle';
+      const g = audio.createGain(); const st = t + 0.08 * k;
+      o.frequency.setValueAtTime(f, st);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.setValueAtTime(0.16, st);
+      g.gain.exponentialRampToValueAtTime(0.0001, st + 0.5);
+      o.connect(g); g.connect(audio.destination);
+      o.start(t); o.stop(st + 0.6);
+    });
+  }
+
+  // ---------- Things on screen ----------
+  const colors = ['#ff4d6d', '#ffb703', '#ffe14d', '#4ade80', '#38bdf8', '#a78bfa', '#f472b6', '#fb923c'];
+  const shapes = ['star', 'heart', 'circle', 'flower'];
+  const particles = [];
+  const blooms = [];
+  const friends = [];
+  let taps = 0;
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+
+  function burst(x, y, count, sizeMul = 1) {
+    const color = pick(colors);
+    const shape = pick(shapes);
+    blooms.push({ x, y, r: 0, max: rand(60, 110) * sizeMul, color, shape, life: 1, rot: rand(0, Math.PI) });
+    for (let i = 0; i < count; i++) {
+      const a = rand(0, Math.PI * 2), s = rand(2, 9) * sizeMul;
+      particles.push({
+        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 2,
+        size: rand(8, 20) * sizeMul, color: Math.random() < 0.6 ? color : pick(colors),
+        shape: Math.random() < 0.7 ? shape : pick(shapes),
+        rot: rand(0, Math.PI * 2), vr: rand(-0.15, 0.15), life: 1, decay: rand(0.008, 0.016)
+      });
+    }
+  }
+
+  function trail(x, y) {
+    for (let i = 0; i < 2; i++) {
+      particles.push({
+        x: x + rand(-6, 6), y: y + rand(-6, 6), vx: rand(-1.5, 1.5), vy: rand(-2, 0.5),
+        size: rand(6, 13), color: pick(colors), shape: pick(['star', 'circle']),
+        rot: rand(0, 6), vr: rand(-0.1, 0.1), life: 1, decay: rand(0.02, 0.035)
+      });
+    }
+  }
+
+  function addFriend() {
+    // A big smiling star that bounces across the screen
+    const fromLeft = Math.random() < 0.5;
+    friends.push({
+      x: fromLeft ? -120 : W + 120, y: H * rand(0.3, 0.7),
+      vx: (fromLeft ? 1 : -1) * rand(2, 3), t: 0, color: pick(colors), size: Math.min(W, H) * 0.16
+    });
+  }
+
+  // Touching the star friend makes it EXPLODE into a giant shower of sparkles
+  function hitFriend(x, y) {
+    for (let i = friends.length - 1; i >= 0; i--) {
+      const f = friends[i];
+      if (Math.hypot(x - f.x, y - f.cy) < f.size * 1.2) {
+        friends.splice(i, 1);
+        explode(f.x, f.cy, f.color, f.size);
+        return true;
+      }
+    }
+    return false;
+  }
+  function explode(x, y, color, size) {
+    // big flash ring
+    blooms.push({ x, y, r: 0, max: size * 3, color: '#fff7c2', shape: 'circle', life: 1, rot: 0 });
+    blooms.push({ x, y, r: 0, max: size * 2.2, color, shape: 'star', life: 1, rot: 0 });
+    // lots of flying stars and shapes
+    for (let i = 0; i < 140; i++) {
+      const a = rand(0, Math.PI * 2), s = rand(4, 16);
+      particles.push({
+        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 3,
+        size: rand(10, 26), color: Math.random() < 0.4 ? color : pick(colors),
+        shape: Math.random() < 0.6 ? 'star' : pick(shapes),
+        rot: rand(0, 6), vr: rand(-0.2, 0.2), life: 1, decay: rand(0.006, 0.012)
+      });
+    }
+    // a few mini smiling stars fly out too
+    for (let i = 0; i < 4; i++) {
+      setTimeout(() => burst(x + rand(-size, size), y + rand(-size, size), 20, 1.2), 120 * (i + 1));
+    }
+    playBoom();
+    if (navigator.vibrate) { try { navigator.vibrate([30, 40, 60]); } catch (e) {} }
+  }
+
+  // ---------- Drawing shapes ----------
+  function pathShape(shape, s) {
+    ctx.beginPath();
+    if (shape === 'star') {
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? s * 0.45 : s;
+        const a = i * Math.PI / 5 - Math.PI / 2;
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+    } else if (shape === 'heart') {
+      ctx.moveTo(0, s * 0.35);
+      ctx.bezierCurveTo(-s * 1.1, -s * 0.35, -s * 0.5, -s * 1.05, 0, -s * 0.45);
+      ctx.bezierCurveTo(s * 0.5, -s * 1.05, s * 1.1, -s * 0.35, 0, s * 0.35);
+      ctx.closePath();
+    } else if (shape === 'flower') {
+      for (let i = 0; i < 5; i++) {
+        const a = i * Math.PI * 2 / 5;
+        ctx.moveTo(Math.cos(a) * s * 0.55 + s * 0.42, Math.sin(a) * s * 0.55);
+        ctx.arc(Math.cos(a) * s * 0.55, Math.sin(a) * s * 0.55, s * 0.42, 0, Math.PI * 2);
+      }
+    } else {
+      ctx.arc(0, 0, s * 0.8, 0, Math.PI * 2);
+    }
+  }
+  function drawShape(shape, x, y, s, rot, color, alpha) {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot);
+    ctx.globalAlpha = Math.max(0, alpha);
+    ctx.fillStyle = color;
+    pathShape(shape, s);
+    ctx.fill();
+    if (shape === 'flower') {
+      ctx.beginPath(); ctx.fillStyle = '#fff7c2';
+      ctx.arc(0, 0, s * 0.3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawFriend(f) {
+    const bounce = Math.abs(Math.sin(f.t * 0.12)) * f.size * 0.6;
+    const x = f.x, y = f.y - bounce, s = f.size;
+    f.cy = y;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(Math.sin(f.t * 0.06) * 0.15);
+    ctx.fillStyle = f.color;
+    ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 20;
+    pathShape('star', s); ctx.fill();
+    ctx.shadowBlur = 0;
+    // face
+    ctx.fillStyle = '#2b2350';
+    ctx.beginPath(); ctx.arc(-s * 0.17, -s * 0.08, s * 0.07, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(s * 0.17, -s * 0.08, s * 0.07, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = s * 0.06; ctx.lineCap = 'round'; ctx.strokeStyle = '#2b2350';
+    ctx.beginPath(); ctx.arc(0, s * 0.05, s * 0.16, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,120,150,.6)';
+    ctx.beginPath(); ctx.arc(-s * 0.3, s * 0.08, s * 0.07, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(s * 0.3, s * 0.08, s * 0.07, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // ---------- Background: slowly changing soft colors + twinkles ----------
+  let hue = 250;
+  const twinkles = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.random(), p: rand(0, 6), s: rand(1, 2.5) }));
+
+  function frame() {
+    hue = (hue + 0.05) % 360;
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, `hsl(${hue}, 55%, 22%)`);
+    g.addColorStop(1, `hsl(${(hue + 40) % 360}, 60%, 32%)`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    const now = performance.now() / 1000;
+    ctx.fillStyle = '#fff';
+    twinkles.forEach(t => {
+      ctx.globalAlpha = 0.25 + 0.25 * Math.sin(now * 1.5 + t.p);
+      ctx.beginPath(); ctx.arc(t.x * W, t.y * H, t.s, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    for (let i = blooms.length - 1; i >= 0; i--) {
+      const b = blooms[i];
+      b.r += (b.max - b.r) * 0.18; b.life -= 0.022; b.rot += 0.02;
+      drawShape(b.shape, b.x, b.y, b.r, b.rot, b.color, b.life * 0.85);
+      if (b.life <= 0) blooms.splice(i, 1);
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.vx *= 0.985;
+      p.rot += p.vr; p.life -= p.decay;
+      drawShape(p.shape, p.x, p.y, p.size, p.rot, p.color, p.life);
+      if (p.life <= 0 || p.y > H + 50) particles.splice(i, 1);
+    }
+    for (let i = friends.length - 1; i >= 0; i--) {
+      const f = friends[i];
+      f.x += f.vx; f.t++;
+      if (f.t % 6 === 0) trail(f.x, f.y);
+      drawFriend(f);
+      if (f.x < -200 || f.x > W + 200) friends.splice(i, 1);
+    }
+    if (particles.length > 900) particles.splice(0, particles.length - 900);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- Touch / mouse ----------
+  const lastTrail = new Map();
+  let hintGone = false;
+
+  function tap(x, y) {
+    ensureAudio();
+    if (!hintGone) { hintGone = true; hint.style.opacity = 0; setTimeout(() => hint.remove(), 700); }
+    if (hitFriend(x, y)) return;
+    taps++;
+    const big = taps % 12 === 0;
+    burst(x, y, big ? 40 : 22, big ? 1.4 : 1);
+    playNote(x, y, big);
+    if (big) addFriend();
+    if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
+  }
+
+  // Grown-up sound switch: press and HOLD the top-right corner for 2 seconds
+  let holdTimer = null;
+  function maybeStartHold(x, y) {
+    if (x > W - 70 && y < 70) {
+      holdTimer = setTimeout(() => {
+        soundOn = !soundOn;
+        soundIcon.textContent = soundOn ? '🔊' : '🔇';
+        soundIcon.style.opacity = 1; setTimeout(() => soundIcon.style.opacity = .35, 800);
+        try { localStorage.setItem('tapSparklesSound', soundOn ? 'on' : 'off'); } catch (e) {}
+      }, 2000);
+    }
+  }
+  function cancelHold() { clearTimeout(holdTimer); holdTimer = null; }
+
+  canvas.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    tap(e.clientX, e.clientY);
+    lastTrail.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    maybeStartHold(e.clientX, e.clientY);
+  });
+  canvas.addEventListener('pointermove', e => {
+    const last = lastTrail.get(e.pointerId);
+    if (!last) return;
+    const d = Math.hypot(e.clientX - last.x, e.clientY - last.y);
+    if (d > 10) {
+      trail(e.clientX, e.clientY);
+      lastTrail.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (d > 40) cancelHold();
+    }
+  });
+  const up = e => { lastTrail.delete(e.pointerId); cancelHold(); };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('pointerleave', up);
+
+  // Keyboard mashing works too (for little hands on a laptop)
+  window.addEventListener('keydown', e => {
+    if (e.repeat) return;
+    tap(rand(W * 0.1, W * 0.9), rand(H * 0.15, H * 0.85));
+  });
+
+  // Stop the page from zooming, scrolling or opening menus
+  ['contextmenu', 'gesturestart', 'gesturechange', 'dblclick'].forEach(ev =>
+    document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+  // Offline support (only on the real website, not inside the Claude page)
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && location.hostname.endsWith('github.io')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
