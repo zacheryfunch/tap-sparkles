@@ -1,7 +1,7 @@
 // Keeps Tap Sparkles working offline after the first visit.
 // It always asks GitHub for the newest files first (skipping the phone's 10-minute copy),
 // and only uses the saved copy when there's no internet.
-const VERSION = 'tap-sparkles-v16';
+const VERSION = 'tap-sparkles-v17';
 const FILES = ['./', './index.html', './version.txt', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
