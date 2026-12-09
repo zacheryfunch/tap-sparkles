@@ -1,9 +1,8 @@
 // Keeps Tap Sparkles working offline after the first visit.
 // It always asks GitHub for the newest files first (skipping the phone's 10-minute copy),
 // and only uses the saved copy when there's no internet.
-const VERSION = 'tap-sparkles-v14';
-const FILES = ['./', './index.html', './version.txt', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
-  ...['G3', 'A3', 'B3', 'C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'C5'].map(n => './piano/' + n + '.mp3')];
+const VERSION = 'tap-sparkles-v15';
+const FILES = ['./', './index.html', './version.txt', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   // cache: 'reload' = get the true newest files from GitHub, not the phone's 10-minute copy
