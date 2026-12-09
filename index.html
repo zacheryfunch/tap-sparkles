@@ -47,7 +47,7 @@
 <canvas id="c"></canvas>
 <div id="hint"><div><span>👆</span>Tap!</div></div>
 <div id="sound">🔊</div>
-<div id="version">v7</div>
+<div id="version"></div>
 <script>
 (() => {
   const canvas = document.getElementById('c');
@@ -658,9 +658,38 @@
     document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
   document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 
-  // Offline support (only on the real website, not inside the Claude page)
-  if ('serviceWorker' in navigator && location.protocol === 'https:' && location.hostname.endsWith('github.io')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+  // ---------- Version + automatic updates ----------
+  const APP_VERSION = 'v8';   // also change version.txt to the same text when updating
+  document.getElementById('version').textContent = APP_VERSION;
+  const onGitHub = location.protocol === 'https:' && location.hostname.endsWith('github.io');
+
+  if (onGitHub) {
+    // Offline support
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+    // Quietly ask GitHub which version is newest; reload only if it's different
+    let checking = false;
+    async function checkForUpdate() {
+      if (checking || !navigator.onLine) return;
+      checking = true;
+      try {
+        const res = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });
+        if (res.ok) {
+          const latest = (await res.text()).trim();
+          let tried = '';
+          try { tried = sessionStorage.getItem('tapSparklesTried') || ''; } catch (e) {}
+          if (latest && latest !== APP_VERSION && tried !== latest) {
+            try { sessionStorage.setItem('tapSparklesTried', latest); } catch (e) {}
+            location.reload();
+          }
+        }
+      } catch (e) {}
+      checking = false;
+    }
+    checkForUpdate();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+    window.addEventListener('pageshow', checkForUpdate);
+    window.addEventListener('online', checkForUpdate);
   }
 })();
 </script>

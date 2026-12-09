@@ -10,9 +10,11 @@ A tap-anywhere game for toddlers (around 2 years old).
 
 **Play:** https://zacheryfunch.github.io/tap-sparkles/
 
-**On iPhone, as an app:** open the link in Safari → Share → *Add to Home Screen*. It then opens full screen and works offline.
+**On iPhone, as an app:** open the link in Safari → Share → *Add to Home Screen*. It then opens full screen, works offline, and updates itself automatically when a new version is published.
 
 **Grown-ups:** press and hold the top-right corner for 2 seconds to turn the sound on or off.
 On iPhone, if there's no sound, check the silent switch on the side of the phone.
 
 Other toddler game ideas are in [IDEAS.md](IDEAS.md).
+
+**Making a new version:** change `APP_VERSION` in `index.html` and the text in `version.txt` to the same new number (e.g. v9). Installed apps reload themselves the next time they come on screen.
